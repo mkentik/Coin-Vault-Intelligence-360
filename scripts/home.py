@@ -9,7 +9,7 @@ ITEMS=[
  ('coin.webp','Νόμισμα','Coin','Έτος και νομισματοκοπείο, μέταλλο, κατάσταση διατήρησης.','Year and mint, metal, state of preservation.'),
  ('note.webp','Χαρτονόμισμα','Banknote','Έκδοση, σειρά, τσακίσεις και σημάδια χρήσης.','Issue, series, folds and signs of use.'),
  ('stamp.webp','Γραμματόσημο','Stamp','Χώρα, έτος, οδόντωση, κατάσταση της γόμμας.','Country, year, perforation, condition of the gum.'),
- ('card.svg','Συλλεκτική κάρτα','Collectible card','Σειρά, αριθμός κάρτας, γωνίες και επιφάνεια.','Set, card number, corners and surface.'),
+ ('card.webp','Συλλεκτική κάρτα','Collectible card','Σειρά, αριθμός κάρτας, γωνίες και επιφάνεια.','Set, card number, corners and surface.'),
  ('medal.webp','Μετάλλιο','Medal','Αφορμή έκδοσης, υλικό, κορδέλα και θήκη.','Occasion of issue, material, ribbon and case.'),
  ('watch.webp','Ρολόι','Watch','Κατασκευαστής, μηχανισμός, ιστορικό συντήρησης.','Maker, movement, service history.')]
 PLAN_EN=['An organised collection and basic estimates.','Comparisons and more tools.','Analyses with sources.','Tools for professional dealers.']

@@ -295,7 +295,7 @@ test('home: the display case switches items and every image loads', () => withPa
   assert.equal(await page.locator('.slot').count(), 6);
   await page.getByRole('button', {name: 'Συλλεκτική κάρτα'}).click();
   assert.equal(await page.locator('#cn').textContent(), 'Συλλεκτική κάρτα');
-  assert.match(await page.locator('#cp').getAttribute('src'), /card\.svg$/);
+  assert.match(await page.locator('#cp').getAttribute('src'), /card\.webp$/);
   const broken = await page.locator('img').evaluateAll(async imgs => {
     const bad = [];
     for (const i of imgs) { try { await i.decode(); } catch { bad.push(i.getAttribute('src')); } }
