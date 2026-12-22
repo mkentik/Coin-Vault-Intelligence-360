@@ -100,6 +100,33 @@ export async function updateProfile(id, patch) {
   await request('/rest/v1/profiles?id=eq.' + encodeURIComponent(id), {method: 'PATCH', token: await token(), body: patch});
 }
 
+// ---------- forgotten password ----------
+export const requestPasswordReset = (email, backTo) =>
+  request('/auth/v1/recover?redirect_to=' + encodeURIComponent(backTo), {method: 'POST', body: {email}});
+
+// The email link returns here with a short-lived token. It stays in memory and never becomes a sign-in.
+export async function recovery(accessToken) {
+  let t = accessToken;
+  const user = await request('/auth/v1/user', {token: t});
+  const factor = (user.factors ?? []).find(f => f.status === 'verified');
+  let strong = !factor;
+  return {
+    email: user.email,
+    needsCode: !!factor,
+    async finish(password, code) {
+      if (!strong) {
+        const challenge = await request(`/auth/v1/factors/${factor.id}/challenge`, {method: 'POST', token: t});
+        t = (await request(`/auth/v1/factors/${factor.id}/verify`, {method: 'POST', token: t, body: {challenge_id: challenge.id, code}})).access_token;
+        strong = true;
+      }
+      await request('/auth/v1/user', {method: 'PUT', token: t, body: {password}});
+      // A reset ends every session, here and on other devices.
+      try { await request('/auth/v1/logout?scope=global', {method: 'POST', token: t}); } catch { /* the password is already changed */ }
+      if (session()?.user.id === user.id) localStorage.removeItem(AUTH);
+    },
+  };
+}
+
 // Returns {state}. Never changes local data unless the server answered.
 export function sync({allowDeletes = false} = {}) {
   return locked('coinvault-sync', async () => {
@@ -143,7 +170,13 @@ export const MESSAGES = {
   'Invalid login credentials': 'Λάθος email ή κωδικός.',
   pass_already_used: 'Έχεις ήδη χρησιμοποιήσει το Discovery Pass.',
   admin_requires_role_and_mfa: 'Πρέπει να έχεις ρόλο διαχειριστή και να δώσεις τον κωδικό δεύτερου παράγοντα.',
-  mfa_required: 'Δώσε πρώτα τον κωδικό δεύτερου παράγοντα.',
+  mfa_required: 'Δώσε τον κωδικό δεύτερου παράγοντα στη σελίδα Λογαριασμός.',
+  otp_expired: 'Ο σύνδεσμος έληξε ή χρησιμοποιήθηκε ήδη. Ζήτησε νέο.',
+  over_email_send_rate_limit: 'Στάλθηκαν πολλά email. Δοκίμασε ξανά αργότερα.',
+  over_request_rate_limit: 'Πολλές προσπάθειες. Δοκίμασε ξανά αργότερα.',
+  same_password: 'Ο νέος κωδικός πρέπει να διαφέρει από τον παλιό.',
+  weak_password: 'Ο κωδικός είναι πολύ αδύναμος.',
+  mfa_verification_failed: 'Λάθος κωδικός 6 ψηφίων.',
   too_many_changes: 'Πάρα πολλές αλλαγές συγκατάθεσης. Επικοινώνησε με τον διαχειριστή.',
   interrupted: 'Ο συγχρονισμός διακόπηκε. Δοκίμασε ξανά.',
 };

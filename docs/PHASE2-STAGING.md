@@ -7,7 +7,7 @@ Staging σημαίνει δοκιμαστικό αντίγραφο, χωριστ
 - Παύση του `pantry-guard`, με την έγκρισή σου. Το επαναφέρεις από το dashboard με **Resume project**, μέσα σε 90 ημέρες.
   Πρώτα πρέπει να υπάρχει ελεύθερη θέση (2 ενεργά projects).
 - Νέο project `coinvault-staging` (ref `mdotrjzkwtefzlfmkcgm`, Φρανκφούρτη), πλάνο Free.
-- Εφαρμόστηκαν τα δύο αρχεία του `supabase/migrations/`. Συναρτήσεις, στήλες, περιορισμοί, πολιτικές και δικαιώματα
+- Εφαρμόστηκαν τα τρία αρχεία του `supabase/migrations/`. Συναρτήσεις, στήλες, περιορισμοί, πολιτικές και δικαιώματα
   ταυτίζονται με την τοπική βάση που πέρασε τους ελέγχους.
 - Το `config/supabase.public.json` έχει τη διεύθυνση και το publishable key.
 - Το `Coins Vault Pro` δεν άλλαξε.
@@ -18,7 +18,9 @@ Staging σημαίνει δοκιμαστικό αντίγραφο, χωριστ
 1. **Authentication → Sign In / Providers**: κλείσε το **Allow new users to sign up**. Άφησε κλειστά τα anonymous sign-ins.
 2. **Authentication → Users → Add user → Create new user**: το email σου, κωδικός τουλάχιστον 12 χαρακτήρων, **Auto Confirm User**.
 3. Πρόσθεσε έναν δεύτερο δοκιμαστικό χρήστη, για να δεις ότι δεν βλέπει τα δεδομένα σου.
-4. Στον λογαριασμό σου στο Supabase ενεργοποίησε MFA. Όποιος μπαίνει στο dashboard βλέπει όλα τα δεδομένα.
+4. **Authentication → URL Configuration**: **Site URL** `https://coinvault-staging.mkentik.workers.dev`, και στα
+   **Redirect URLs** πρόσθεσε `https://coinvault-staging.mkentik.workers.dev/account/`. Χωρίς αυτό το **Ξέχασα τον κωδικό** δεν δουλεύει.
+5. Στον λογαριασμό σου στο Supabase ενεργοποίησε MFA. Όποιος μπαίνει στο dashboard βλέπει όλα τα δεδομένα.
 
 ## Βήμα 3. Δεύτερος Worker στη Cloudflare
 1. **Workers & Pages → Create → Import a repository** και διάλεξε το `Coin-Vault-Intelligence-360`.

@@ -223,3 +223,19 @@ test('consent history cannot be flooded', async () => {
        select '${u.id}', 'marketing_email', false, 'x' from generate_series(1, 200)`);
   assert.equal((await consent(u, false)).data.message, 'too_many_changes');
 });
+
+test('with a second factor, the password alone opens nothing', async () => {
+  const full = await withMfa(await ready('mfa-data'));
+  assert.ok((await sync(full, [item('a')])).ok);
+  const passwordOnly = await signIn(full.email);
+  for (const [fn, args] of [['sync_vault', {p_changes: [item('b')]}], ['export_my_data', {}], ['my_credits', {}],
+    ['set_consent', {p_purpose: 'cloud_storage', p_granted: false, p_policy_version: 't1'}], ['delete_my_cloud_vault', {}]]) {
+    const r = await rpc(passwordOnly, fn, args);
+    assert.equal(r.data?.message, 'mfa_required', fn);
+  }
+  for (const table of ['profiles', 'consents', 'vault_items', 'subscriptions', 'credit_ledger', 'discovery_passes', 'user_roles'])
+    assert.deepEqual((await rest(passwordOnly, `${table}?select=*`)).data, [], table);
+  await rest(passwordOnly, `profiles?id=eq.${full.id}`, {method: 'PATCH', body: {display_name: 'intruder'}});
+  assert.equal((await rest(full, 'profiles?select=display_name')).data[0].display_name, '');
+  assert.equal((await sync(full)).data.items.length, 1);
+});

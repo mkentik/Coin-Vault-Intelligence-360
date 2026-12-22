@@ -1,5 +1,5 @@
 import {configured, session, needsMfa, signIn, signOut, refreshUser, changePassword, enrollTotp, verifyTotp,
-  rpc, select, updateProfile, sync, meta, saveMeta, localItems, writeLocal, message, POLICY, VAULT, META, AUTH, BACKUP} from './cloud.mjs';
+  requestPasswordReset, recovery, rpc, select, updateProfile, sync, meta, saveMeta, localItems, writeLocal, message, POLICY, VAULT, META, AUTH, BACKUP} from './cloud.mjs';
 import {encode} from './model.mjs';
 import {resolve} from './sync.mjs';
 import {el, button, card, field, download} from './ui.mjs';
@@ -20,7 +20,12 @@ function signedOut() {
     e.preventDefault(); say('Σύνδεση…');
     await signIn(email.value.trim(), password.value); say(''); await render();
   })}, emailLabel, passLabel, el('button', {type: 'submit', className: 'primary', textContent: 'Σύνδεση'}));
-  return [card('Σύνδεση', form, el('p', {className: 'muted', textContent: 'Η δημόσια εγγραφή είναι κλειστή. Τους λογαριασμούς τους δημιουργεί ο ιδιοκτήτης.'}))];
+  const forgot = button('Ξέχασα τον κωδικό', run(async () => {
+    if (!email.value.trim()) { say('Γράψε πρώτα το email σου.'); return; }
+    await requestPasswordReset(email.value.trim(), location.origin + '/account/');
+    say('Αν υπάρχει λογαριασμός με αυτό το email, θα λάβεις σύνδεσμο για νέο κωδικό.');
+  }));
+  return [card('Σύνδεση', form, forgot, el('p', {className: 'muted', textContent: 'Η δημόσια εγγραφή είναι κλειστή. Τους λογαριασμούς τους δημιουργεί ο ιδιοκτήτης.'}))];
 }
 
 function codeForm(factorId, onDone) {
@@ -159,6 +164,32 @@ async function leave() {
   say('Αποσυνδέθηκες.'); await render();
 }
 
+function resetCard(r) {
+  const [pLabel, password] = field('Νέος κωδικός (τουλάχιστον 12 χαρακτήρες)', {type: 'password', minLength: 12, required: true, autocomplete: 'new-password'});
+  const [cLabel, code] = field('Κωδικός 6 ψηφίων', {inputMode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxLength: 6, required: true});
+  const form = el('form', {onsubmit: run(async e => {
+    e.preventDefault(); say('');
+    await r.finish(password.value, code.value);
+    say('Ο κωδικός άλλαξε. Συνδέσου με τον νέο κωδικό.');
+    root.replaceChildren(...signedOut());
+  })}, pLabel, r.needsCode ? cLabel : null, el('button', {type: 'submit', className: 'primary', textContent: 'Αποθήκευση νέου κωδικού'}));
+  return card('Νέος κωδικός', el('p', {textContent: r.email}), form);
+}
+
+// Coming back from the reset email: read the token, then take it out of the address bar.
+async function start() {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const recovering = hash.get('type') === 'recovery' && hash.get('access_token');
+  const failed = hash.get('error_code');
+  if (!configured || (!recovering && !failed)) return render();
+  history.replaceState(null, '', location.pathname);
+  if (recovering) {
+    try { root.replaceChildren(resetCard(await recovery(recovering))); return; }
+    catch (e) { fail(e); return render(); }
+  }
+  say(message(failed)); return render();
+}
+
 let turn = 0;
 async function render() {
   const mine = ++turn;
@@ -176,6 +207,10 @@ async function render() {
     const plan = await planCard();
     show([...local(), syncCard(current('cloud_storage')), plan, securityCard(), privacyCard(profiles[0], current('marketing_email'))]);
   } catch (e) {
+    // The second factor was added on another device after this one signed in.
+    if (e.code === 'mfa_required' && !needsMfa()) {
+      try { await refreshUser(); if (needsMfa()) return render(); } catch (again) { e = again; }
+    }
     fail(e);
     if (!session()) return show(signedOut());
     show([...local(), card('Χωρίς σύνδεση με τον διακομιστή',
@@ -183,5 +218,5 @@ async function render() {
       button('Εξαγωγή της τοπικής συλλογής', run(exportLocal)))]);
   }
 }
-window.addEventListener('online', () => render());
-render();
+window.addEventListener('online', () => { if (!root.querySelector('input[autocomplete="new-password"]') || session()) render(); });
+start();

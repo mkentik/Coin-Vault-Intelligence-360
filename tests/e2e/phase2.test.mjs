@@ -281,3 +281,63 @@ run('a session ended by a second factor elsewhere returns to the sign-in form', 
   await statusHas(page, 'Η σύνδεση έληξε. Συνδέσου ξανά.');
   await button(page, 'Σύνδεση').waitFor();
 });
+
+// ---------- password reset, with the local mail catcher ----------
+async function resetLink(email) {
+  const MAIL = 'http://127.0.0.1:54324/api/v1';
+  for (let i = 0; i < 50; i++) {
+    const found = await (await fetch(`${MAIL}/search?query=${encodeURIComponent('to:' + email)}`)).json();
+    if (found.messages?.length) {
+      const mail = await (await fetch(`${MAIL}/message/${found.messages[0].ID}`)).json();
+      return mail.Text.match(/https?:\/\/[^\s)]+\/auth\/v1\/verify[^\s)]+/)[0];
+    }
+    await new Promise(r => setTimeout(r, 200));
+  }
+  throw new Error('no reset email');
+}
+async function askReset(page, email) {
+  await go(page, '/account/');
+  await page.getByLabel('Email').fill(email);
+  await button(page, 'Ξέχασα τον κωδικό').click();
+  await statusHas(page, 'θα λάβεις σύνδεσμο');
+  return resetLink(email);
+}
+const NEW_PASSWORD = 'another-long-password-42';
+
+run('forgotten password: the email link sets a new one and does not sign the browser in', async () => {
+  const user = await createUser('reset');
+  const link = await askReset(await device(), user.email);
+  const page = await device();                              // the mail app can open another browser
+  await page.goto(link);
+  await page.getByText(user.email).waitFor();
+  assert.equal(new URL(page.url()).hash, '', 'tokens are removed from the address bar');
+  assert.equal(await stored(page, 'coinvault-auth-v1'), null);
+  await page.getByLabel('Νέος κωδικός (τουλάχιστον 12 χαρακτήρες)').fill(NEW_PASSWORD);
+  await button(page, 'Αποθήκευση νέου κωδικού').click();
+  await statusHas(page, 'Ο κωδικός άλλαξε');
+  await assert.rejects(signIn(user.email));
+  await signIn(user.email, NEW_PASSWORD);
+  await page.goto(link);                                    // a link works once
+  await statusHas(page, 'Ο σύνδεσμος έληξε ή χρησιμοποιήθηκε ήδη');
+});
+
+run('forgotten password with a second factor needs the code as well', async () => {
+  const user = await withMfa(await createUser('reset-mfa'));
+  const page = await device();
+  await page.goto(await askReset(page, user.email));
+  await page.getByLabel('Νέος κωδικός (τουλάχιστον 12 χαρακτήρες)').fill(NEW_PASSWORD);
+  await page.getByLabel('Κωδικός 6 ψηφίων').fill(totp(user.secret));
+  await button(page, 'Αποθήκευση νέου κωδικού').click();
+  await statusHas(page, 'Ο κωδικός άλλαξε');
+  await signIn(user.email, NEW_PASSWORD);
+});
+
+run('a device signed in before the second factor was added returns to the sign-in form', async () => {
+  const user = await createUser('mfa-later');
+  const page = await device();
+  await login(page, user);
+  await withMfa(await signIn(user.email).then(s => ({...user, ...s})));
+  await page.reload();
+  await button(page, 'Σύνδεση').waitFor({timeout: 15000});
+  await statusHas(page, 'Η σύνδεση έληξε. Συνδέσου ξανά.');
+});
