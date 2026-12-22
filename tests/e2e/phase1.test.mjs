@@ -292,7 +292,9 @@ test('offline install, offline use, then update', async () => {
 test('home: the display case switches items and every image loads', () => withPage(async page => {
   await page.goto(site.origin + '/');
   assert.equal(await page.locator('h1').textContent(), 'Κάθε αντικείμενο της συλλογής σου, σε μία θέση');
-  assert.equal(await page.locator('.slot').count(), 6);
+  assert.equal(await page.locator('.slot').count(), 7);
+  await page.getByRole('button', {name: 'Μπάρα χρυσού'}).click();
+  assert.match(await page.locator('#cp').getAttribute('src'), /bar\.webp$/);
   await page.getByRole('button', {name: 'Συλλεκτική κάρτα'}).click();
   assert.equal(await page.locator('#cn').textContent(), 'Συλλεκτική κάρτα');
   assert.match(await page.locator('#cp').getAttribute('src'), /card\.webp$/);
