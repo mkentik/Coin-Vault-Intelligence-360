@@ -1,0 +1,6 @@
+// Temporary test preview: static files only (no Worker script, no bindings, no paid features).
+{
+  "name": "coinvault-alpha-preview",
+  "compatibility_date": "2026-12-22",
+  "assets": { "directory": "./public" }
+}
