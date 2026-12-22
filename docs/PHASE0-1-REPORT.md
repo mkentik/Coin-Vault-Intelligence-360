@@ -40,8 +40,12 @@
 - Πραγματικό Android. Το «Pixel 7» είναι emulation.
 - Εγκατάσταση PWA στην αρχική οθόνη.
 - Αν ανοίγουν οι εξωτερικοί σύνδεσμοι. Ελέγχθηκε μόνο ότι το κείμενο κάθε URL είναι ακριβές.
-- Deployment σε Cloudflare. Δεν έγινε.
 - Screen reader. Ελέγχθηκε μόνο ότι κάθε control έχει όνομα.
+
+## Δοκιμαστικό deployment (22/12/2026)
+- Διεύθυνση: https://coin-vault-intelligence-360.mkentik.workers.dev (δημόσια, μόνο static assets, από τον `main`, commit `e173fb0`).
+- Τα 22 αρχεία είναι ίδια με το `public/` και τα security headers εφαρμόζονται.
+- 20/20 browser tests (Chromium) πάνω στη ζωντανή διεύθυνση: τα 19 της λίστας χωρίς το τοπικό update test και ένα offline test. Το update μιας νέας έκδοσης δοκιμάστηκε μόνο τοπικά.
 
 ## Γνωστοί περιορισμοί (δεν διορθώθηκαν)
 - Η αποθήκευση αντικειμένου θέλει HTTPS ή localhost, γιατί χρησιμοποιεί `crypto.randomUUID`.
