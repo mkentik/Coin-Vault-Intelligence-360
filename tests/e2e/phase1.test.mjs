@@ -1,0 +1,290 @@
+// Phase 1 browser acceptance tests (Chromium). Needs Playwright installed outside the
+// project; run with: node --test tests/e2e/phase1.test.mjs
+import test, {before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {readFile, cp, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join, extname, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const {chromium, devices} = createRequire(import.meta.url)('playwright');
+const REPO = resolve(fileURLToPath(import.meta.url), '../../..');
+const PUBLIC = join(REPO, 'public');
+const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript',
+  '.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json','.txt':'text/plain'};
+
+// Static server that applies public/_headers, so the CSP is exercised too.
+async function serve(root, port = 0) {
+  const headers = Object.fromEntries((await readFile(join(root, '_headers'), 'utf8')).split('\n').slice(1)
+    .filter(l => l.includes(':')).map(l => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]));
+  const server = createServer(async (req, res) => {
+    let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (path.endsWith('/')) path += 'index.html';
+    try {
+      const body = await readFile(join(root, path));
+      res.writeHead(200, {...headers, 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream'});
+      res.end(body);
+    } catch { res.writeHead(404); res.end('Not found'); }
+  });
+  await new Promise(r => server.listen(port, '127.0.0.1', r));
+  return {origin: `http://127.0.0.1:${server.address().port}`, port: server.address().port,
+    close: () => new Promise(r => { server.close(r); server.closeAllConnections(); })};
+}
+
+let browser, site;
+before(async () => { browser = await chromium.launch(); site = await serve(PUBLIC); });
+after(async () => { await browser.close(); await site.close(); });
+
+// A fresh context per test: empty localStorage, no service worker. Fails on any page error.
+async function withPage(run, options = {serviceWorkers: 'block'}) {
+  const context = await browser.newContext({locale: 'el-GR', ...options});
+  const errors = [], external = [];
+  context.on('request', r => { if (/^https?:/.test(r.url()) && !r.url().startsWith('http://127.0.0.1')) external.push(r.url()); });
+  context.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  context.on('weberror', e => errors.push(String(e.error())));
+  const page = await context.newPage();
+  page.on('dialog', d => d.accept());
+  try {
+    await run(page, context);
+    assert.deepEqual(errors, [], 'console errors');
+    assert.deepEqual(external, [], 'requests to other hosts');
+  } finally { await context.close(); }
+}
+
+const KEY = 'coinvault-alpha-v1';
+const stored = page => page.evaluate(k => localStorage.getItem(k), KEY);
+const names = page => page.locator('#items h3').allTextContents();
+async function add(page, name, {category = 'Νομίσματα', cost = '10', value = '15', notes = ''} = {}) {
+  const form = page.locator('#item-form');
+  await form.getByLabel('Όνομα').fill(name);
+  await form.getByLabel('Κατηγορία').selectOption(category);
+  await form.getByLabel('Κόστος αγοράς').fill(cost);
+  await form.getByLabel('Εκτίμηση').fill(value);
+  await form.getByLabel('Σημειώσεις').fill(notes);
+  await form.getByRole('button', {name: 'Αποθήκευση'}).click();
+}
+const upload = (page, text, name = 'b.json') =>
+  page.locator('#import').setInputFiles({name, mimeType: 'application/json', buffer: Buffer.from(text)});
+const backup = items => JSON.stringify({version: 1, items});
+const rec = (id, name) => ({id, name, category: 'Νομίσματα', cost: 1, value: 2, notes: ''});
+
+const ROUTES = ['/', '/knowledge/', '/blog/', '/books/', '/community/', '/marketplace/', '/pricing/', '/app/',
+  '/privacy/', '/blog/first-collection/', '/blog/safe-trading/', '/blog/show-and-tell/', '/blog/valuation/'];
+const EXTERNAL = ['https://www.facebook.com/share/g/1CVeZWr61K/',
+  'https://www.tiktok.com/@captain_collector.gr?_r=1&_t=ZS-9CRKBN9wcWy',
+  'https://www.instagram.com/captain_collector.gr?jplx=bjVwa25odDZjc2Ny', 'https://mkentik.gumroad.com/l/xrpzu'];
+
+test('every internal link on every page opens a page with a heading', () => withPage(async page => {
+  const links = new Set();
+  for (const route of ROUTES) {
+    assert.equal((await page.goto(site.origin + route)).status(), 200, route);
+    for (const href of await page.locator('a[href^="/"]').evaluateAll(a => a.map(x => x.getAttribute('href')))) links.add(href);
+  }
+  assert.ok(links.size >= 12);
+  for (const href of links) {
+    await page.goto(site.origin + '/');
+    await page.goto(site.origin + href);
+    assert.ok(await page.locator('h1').count() >= 1, href);
+  }
+  await page.goto(site.origin + '/');
+  for (const name of ['Αρχική', 'Εγκυκλοπαίδεια', 'Blog', 'Βιβλία', 'Κοινότητα', 'Marketplace', 'Συνδρομές', 'Η συλλογή μου']) {
+    await page.locator('nav').getByRole('link', {name}).click();
+    assert.equal(await page.locator('nav [aria-current="page"]').textContent(), name);
+  }
+}));
+
+test('external links are exact and open without opener access', () => withPage(async page => {
+  const found = new Set();
+  for (const route of ROUTES) {
+    await page.goto(site.origin + route);
+    for (const a of await page.locator('a[href^="http"]').evaluateAll(as => as.map(x => [x.getAttribute('href'), x.rel, x.target]))) {
+      assert.ok(EXTERNAL.includes(a[0]), 'unexpected external link ' + a[0]);
+      assert.match(a[1], /noopener/); assert.equal(a[2], '_blank'); found.add(a[0]);
+    }
+  }
+  assert.deepEqual([...found].sort(), [...EXTERNAL].sort());
+}));
+
+test('every form control and button has an accessible name', () => withPage(async page => {
+  for (const route of ['/app/', '/knowledge/']) {
+    await page.goto(site.origin + route);
+    const unnamed = await page.locator('input, select, textarea, button').evaluateAll(els => els
+      .filter(e => !(e.labels?.length ? [...e.labels].map(l => l.textContent).join('') : e.getAttribute('aria-label') || e.textContent).trim())
+      .map(e => e.outerHTML));
+    assert.deepEqual(unnamed, [], route);
+  }
+}));
+
+test('add, edit, cancel, filter, delete and totals', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  await add(page, 'Λίρα 1911', {cost: '400.50', value: '480', notes: 'δική μου'});
+  await add(page, 'Γραμματόσημο', {category: 'Γραμματόσημα', cost: '2', value: '3'});
+  assert.equal(await page.locator('#count').textContent(), '2');
+  assert.match(await page.locator('#cost').textContent(), /402,50/);
+  await page.locator('#filter').fill('γραμμα');
+  assert.deepEqual(await names(page), ['Γραμματόσημο']);
+  await page.locator('#filter').fill('');
+  const first = page.locator('#items article').first();
+  await first.getByRole('button', {name: 'Επεξεργασία'}).click();
+  await page.getByRole('button', {name: 'Ακύρωση'}).click();
+  assert.equal(await page.locator('#form-heading').textContent(), 'Νέο αντικείμενο');
+  await first.getByRole('button', {name: 'Επεξεργασία'}).click();
+  assert.equal(await page.locator('#item-form [name=notes]').inputValue(), 'δική μου');
+  await add(page, 'Λίρα 1912', {cost: '401', value: '481'});
+  assert.deepEqual(await names(page), ['Λίρα 1912', 'Γραμματόσημο']);
+  await page.locator('#items article').first().getByRole('button', {name: 'Διαγραφή'}).click();
+  assert.deepEqual(await names(page), ['Γραμματόσημο']);
+  await page.reload();
+  assert.deepEqual(await names(page), ['Γραμματόσημο'], 'data persists after reload');
+}));
+
+test('item text is shown as text, never as HTML', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  await add(page, '<img src=x onerror=alert(1)>', {notes: '<b>x</b>'});
+  assert.equal(await page.locator('#items img, #items b').count(), 0);
+  assert.deepEqual(await names(page), ['<img src=x onerror=alert(1)>']);
+}));
+
+test('encyclopedia search hides topics that do not match', () => withPage(async page => {
+  await page.goto(site.origin + '/knowledge/');
+  await page.getByLabel('Αναζήτηση στις ενότητες').fill('asking');
+  assert.deepEqual(await page.locator('[data-knowledge]:visible h2').allTextContents(), ['Όροι αποτίμησης']);
+}));
+
+for (const scheme of ['light', 'dark']) test(`small gold headings have 4.5:1 contrast: ${scheme}`, () => withPage(async page => {
+  await page.emulateMedia({colorScheme: scheme});
+  await page.goto(site.origin + '/app/');
+  const ratio = await page.evaluate(() => {
+    const lum = css => { const [r, g, b] = css.match(/[\d.]+/g).slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const [a, b] = [lum(getComputedStyle(document.querySelector('.kicker')).color), lum(getComputedStyle(document.body).backgroundColor)];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
+  assert.ok(ratio >= 4.5, ratio.toFixed(2));
+}));
+
+test('sale calculator', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  assert.match(await page.locator('#profit').textContent(), /25,20/);
+  await page.locator('#fee').fill('101');
+  assert.equal(await page.locator('#profit').textContent(), 'Μη έγκυρη εισαγωγή');
+}));
+
+test('export then clear then import restores the same data', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  await add(page, 'A', {notes: 'n'});
+  const before = await stored(page);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', {name: 'Εξαγωγή JSON'}).click()]);
+  assert.equal(download.suggestedFilename(), 'coinvault-backup.json');
+  const text = await readFile(await download.path(), 'utf8');
+  await page.getByRole('button', {name: 'Διαγραφή τοπικών δεδομένων'}).click();
+  assert.equal(await stored(page), null);
+  await upload(page, text);
+  await page.locator('#status', {hasText: 'Εισήχθησαν 1'}).waitFor();
+  assert.equal(await stored(page), before);
+}));
+
+test('damaged, invalid and oversized backups are rejected and data is kept', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  await add(page, 'Keep me');
+  const before = await stored(page);
+  const bad = ['{', '', 'null', '[]', '{"version":2,"items":[]}', backup([rec('a', 'x'), rec('a', 'y')]),
+    backup([{...rec('a', 'x'), cost: -1}]), backup([{...rec('a', 'x'), category: 'zzz'}]), ' '.repeat(2 * 1024 * 1024 + 1)];
+  for (const text of bad) {
+    await page.evaluate(() => { document.querySelector('#status').textContent = ''; });
+    await upload(page, text);
+    await page.locator('#status', {hasText: 'Η εισαγωγή απέτυχε'}).waitFor();
+    assert.equal(await stored(page), before, text.slice(0, 60));
+  }
+}));
+
+test('damaged stored data is not overwritten by adding an item', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  await page.evaluate(k => localStorage.setItem(k, '{damaged'), KEY);
+  await page.reload();
+  await add(page, 'New');
+  assert.equal(await stored(page), '{damaged');
+}));
+
+test('two open tabs do not overwrite each other', () => withPage(async (a, context) => {
+  await a.goto(site.origin + '/app/');
+  const b = await context.newPage();
+  await b.goto(site.origin + '/app/');
+  await add(a, 'From tab A');
+  await add(b, 'From tab B');
+  await a.reload();
+  assert.deepEqual(await names(a), ['From tab A', 'From tab B']);
+}));
+
+test('editing an item that another tab deleted does not report a false save', () => withPage(async (a, context) => {
+  await a.goto(site.origin + '/app/');
+  await add(a, 'Doomed');
+  const b = await context.newPage();
+  b.on('dialog', d => d.accept());
+  await b.goto(site.origin + '/app/');
+  await a.locator('#items article').getByRole('button', {name: 'Επεξεργασία'}).click();
+  await b.locator('#items article').getByRole('button', {name: 'Διαγραφή'}).click();
+  await a.locator('#form-heading', {hasText: 'Νέο αντικείμενο'}).waitFor({timeout: 3000});
+  assert.deepEqual(await names(a), []);
+}));
+
+for (const [label, options] of Object.entries({
+  'small phone 320px': {viewport: {width: 320, height: 640}},
+  'Pixel 7 emulation': devices['Pixel 7'],
+  'iPad portrait size': {viewport: {width: 810, height: 1080}},
+  'iPad landscape size': {viewport: {width: 1080, height: 810}},
+  'desktop 1440px': {viewport: {width: 1440, height: 900}},
+})) test(`no sideways scrolling: ${label}`, () => withPage(async page => {
+  for (const route of ROUTES) {
+    await page.goto(site.origin + route);
+    if (route === '/app/') await add(page, 'W'.repeat(120), {cost: '100000000', value: '100000000', notes: 'n'.repeat(200)});
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(over <= 0, `${route} overflows by ${over}px`);
+  }
+}, {...options, serviceWorkers: 'block'}));
+
+// Own server and copy of public/, so the server can be stopped and the site rebuilt.
+test('offline install, offline use, then update', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'cv-e2e-'));
+  await cp(PUBLIC, join(dir, 'public'), {recursive: true});
+  await cp(join(REPO, 'scripts'), join(dir, 'scripts'), {recursive: true});
+  let server = await serve(join(dir, 'public'));
+  try {
+    await withPage(async page => {
+      await page.goto(server.origin + '/app/');
+      await page.evaluate(() => navigator.serviceWorker.ready);
+      await page.waitForFunction(() => navigator.serviceWorker.controller);
+      await add(page, 'Offline item');
+      const port = server.port;
+      await server.close();
+      for (const route of ROUTES) assert.equal((await page.goto(server.origin + route)).status(), 200, 'offline ' + route);
+      await page.goto(server.origin + '/app/');
+      assert.deepEqual(await names(page), ['Offline item']);
+      await add(page, 'Added offline');
+      assert.equal(await page.locator('#count').textContent(), '2');
+
+      const oldCache = await page.evaluate(() => caches.keys());
+      const build = join(dir, 'scripts', 'build.py');
+      await writeFile(build, (await readFile(build, 'utf8')).replace('Κάθε συλλογή.', 'ΝΕΑ ΕΚΔΟΣΗ.'));
+      execFileSync('python3', [build]);
+      server = await serve(join(dir, 'public'), port);
+      await page.goto(server.origin + '/app/');
+      await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
+      // Poll: the new worker is ready once it has removed the old cache.
+      for (let i = 0; ; i++) {
+        const keys = await page.evaluate(() => caches.keys());
+        if (keys.length === 1 && keys[0] !== oldCache[0]) break;
+        assert.ok(i < 50, 'update did not finish: ' + keys);
+        await page.waitForTimeout(100);
+      }
+      await server.close();
+      await page.goto(server.origin + '/');
+      assert.match(await page.locator('h1').textContent(), /ΝΕΑ ΕΚΔΟΣΗ/);
+      await page.goto(server.origin + '/app/');
+      assert.deepEqual(await names(page), ['Offline item', 'Added offline'], 'data survives the update');
+    }, {serviceWorkers: 'allow'});
+  } finally { await server.close(); await rm(dir, {recursive: true, force: true}); }
+});

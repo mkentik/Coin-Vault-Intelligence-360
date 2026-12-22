@@ -1,4 +1,4 @@
-const CACHE='coinvault-alpha-6f26ef30efab3bec';
+const CACHE='coinvault-alpha-8bae3bf63c533be0';
 const FILES=["/", "/app/", "/blog/", "/blog/first-collection/", "/blog/safe-trading/", "/blog/show-and-tell/", "/blog/valuation/", "/books/", "/community/", "/knowledge/", "/marketplace/", "/pricing/", "/privacy/", "/assets/style.css", "/assets/site.js", "/assets/vault.js", "/assets/model.mjs", "/assets/icon-192.png", "/assets/icon-512.png", "/manifest.webmanifest"];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('coinvault-alpha-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
