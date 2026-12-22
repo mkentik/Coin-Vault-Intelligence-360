@@ -1,0 +1,264 @@
+// Phase 2 browser tests: real Chromium against a LOCAL Supabase stack.
+//   eval "$(scripts/test-env.sh)"; node --test tests/e2e/phase2.test.mjs
+import test, {before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {readFile, cp, mkdtemp, rm, writeFile, readdir} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join, extname, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {API, PUBLISHABLE, PASSWORD, DB_URL, createUser, signIn, rpc, totp} from '../helpers/stack.mjs';
+
+const {chromium, devices} = createRequire(import.meta.url)('playwright');
+const REPO = resolve(fileURLToPath(import.meta.url), '../../..');
+const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain'};
+const sql = q => execFileSync('psql', [DB_URL, '-v', 'ON_ERROR_STOP=1', '-Atc', q], {encoding: 'utf8'}).trim();
+
+let browser, server, origin, dir;
+before(async () => {
+  // A copy of the site, built with the local stack's public values.
+  dir = await mkdtemp(join(tmpdir(), 'cv-'));
+  await cp(join(REPO, 'public'), join(dir, 'public'), {recursive: true});
+  await writeFile(join(dir, 'config.json'), JSON.stringify({url: API, publishableKey: PUBLISHABLE}));
+  execFileSync('python3', [join(REPO, 'scripts/build.py')], {env: {...process.env, COINVAULT_OUT: join(dir, 'public'), COINVAULT_CONFIG: join(dir, 'config.json')}});
+  const root = join(dir, 'public');
+  const headers = Object.fromEntries((await readFile(join(root, '_headers'), 'utf8')).split('\n').slice(1)
+    .filter(l => l.includes(':')).map(l => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]));
+  server = createServer(async (req, res) => {
+    let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (path.endsWith('/')) path += 'index.html';
+    try { const body = await readFile(join(root, path)); res.writeHead(200, {...headers, 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream'}); res.end(body); }
+    catch { res.writeHead(404); res.end('Not found'); }
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  origin = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch();
+});
+after(async () => { await browser.close(); server.closeAllConnections(); server.close(); await rm(dir, {recursive: true, force: true}); });
+
+const contexts = [];
+async function device(options = {serviceWorkers: 'block'}) {
+  const context = await browser.newContext({locale: 'el-GR', acceptDownloads: true, ...options});
+  const problems = [];
+  context.on('weberror', e => problems.push(String(e.error())));
+  context.on('request', r => { const u = r.url(); if (/^https?:/.test(u) && !u.startsWith('http://127.0.0.1')) problems.push('external ' + u); });
+  context.on('console', m => { if (m.type() === 'error' && /Content Security Policy/i.test(m.text())) problems.push(m.text()); });
+  const page = await context.newPage();
+  page.on('dialog', d => d.accept());
+  contexts.push({context, problems});
+  return page;
+}
+function run(name, fn) {
+  test(name, {timeout: 120000}, async () => {
+    try { await fn(); for (const c of contexts) assert.deepEqual(c.problems, []); }
+    finally { while (contexts.length) await contexts.pop().context.close(); }
+  });
+}
+
+const go = (page, path) => page.goto(origin + path);
+const statusHas = (page, text, id = '#account-status') => page.locator(id).filter({hasText: text}).waitFor({timeout: 15000});
+const button = (page, name) => page.getByRole('button', {name, exact: true});
+const names = async page => (await page.locator('#items h3').allTextContents()).sort();
+const stored = (page, key = 'coinvault-alpha-v1') => page.evaluate(k => localStorage.getItem(k), key);
+async function add(page, name) {
+  await page.locator('#item-form').getByLabel('Όνομα').fill(name);
+  await page.locator('#item-form').getByRole('button', {name: 'Αποθήκευση'}).click();
+}
+async function login(page, user) {
+  await go(page, '/account/');
+  await page.getByLabel('Email').fill(user.email);
+  await page.getByLabel('Κωδικός', {exact: true}).fill(PASSWORD);
+  await button(page, 'Σύνδεση').click();
+  await button(page, 'Αποσύνδεση').waitFor();
+}
+async function connect(page, user) {
+  await login(page, user);
+  const agree = button(page, 'Συμφωνώ με την αποθήκευση στο cloud');
+  const linkButton = button(page, 'Σύνδεση και συγχρονισμός');
+  await agree.or(linkButton).waitFor();
+  if (await agree.isVisible()) await agree.click();
+  await linkButton.click();
+  await statusHas(page, 'Ο συγχρονισμός ολοκληρώθηκε');
+}
+async function syncNow(page) {
+  await go(page, '/account/');
+  await button(page, 'Συγχρονισμός τώρα').click();
+  await statusHas(page, 'Ο συγχρονισμός ολοκληρώθηκε');
+}
+const cloud = async user => (await rpc(await signIn(user.email), 'export_my_data')).data.vault_items.map(i => i.name).sort();
+// Waits for the server itself: the status line can still show the previous sync.
+async function cloudBecomes(user, expected) {
+  let got;
+  for (let i = 0; i < 40; i++) { got = await cloud(user); if (String(got) === String(expected)) return; await new Promise(r => setTimeout(r, 250)); }
+  assert.deepEqual(got, expected);
+}
+const rename = async (page, from, to) => {
+  await page.locator('#items article').filter({hasText: from}).getByRole('button', {name: 'Επεξεργασία'}).click();
+  await page.locator('#item-form').getByLabel('Όνομα').fill(to);
+  await page.locator('#item-form').getByRole('button', {name: 'Αποθήκευση'}).click();
+};
+
+run('an existing local collection moves to the cloud without losing anything', async () => {
+  const user = await createUser('mig'), page = await device();
+  await go(page, '/app/'); await add(page, 'Παλιό νόμισμα'); await add(page, 'Δεύτερο');
+  const beforeText = await stored(page);
+  await login(page, user);
+  await button(page, 'Συμφωνώ με την αποθήκευση στο cloud').click();
+  await page.getByText('υπάρχουν 2 αντικείμενα').waitFor();
+  assert.deepEqual(await cloud(user), [], 'nothing is uploaded before the user says so');
+  await button(page, 'Σύνδεση και συγχρονισμός').click();
+  await statusHas(page, 'Ο συγχρονισμός ολοκληρώθηκε');
+  assert.deepEqual(await cloud(user), ['Δεύτερο', 'Παλιό νόμισμα']);
+  assert.equal(JSON.parse(await stored(page, 'coinvault-premigration-v1')).items.length, 2);
+  assert.equal(JSON.parse(await stored(page)).items.length, JSON.parse(beforeText).items.length);
+});
+
+run('two devices: add, edit and delete travel both ways; a cleared device downloads again', async () => {
+  const user = await createUser('two'), a = await device(), b = await device();
+  await go(a, '/app/'); await add(a, 'Από Α');
+  await connect(a, user); await connect(b, user);
+  await go(b, '/app/'); assert.deepEqual(await names(b), ['Από Α']);
+  await add(b, 'Από Β'); await cloudBecomes(user, ['Από Α', 'Από Β']);
+  await go(a, '/app/'); await a.locator('#items h3', {hasText: 'Από Β'}).waitFor();
+  await rename(a, 'Από Α', 'Νέο όνομα'); await cloudBecomes(user, ['Από Β', 'Νέο όνομα']);
+  await a.locator('#items article').filter({hasText: 'Από Β'}).getByRole('button', {name: 'Διαγραφή'}).click();
+  await syncNow(a); await syncNow(b);
+  await go(b, '/app/'); assert.deepEqual(await names(b), ['Νέο όνομα']);
+  await b.getByRole('button', {name: 'Διαγραφή τοπικών δεδομένων'}).click();
+  await syncNow(b);
+  assert.deepEqual(await cloud(user), ['Νέο όνομα'], 'clearing a device never deletes the cloud copy');
+  await go(b, '/app/'); assert.deepEqual(await names(b), ['Νέο όνομα']);
+});
+
+run('offline work is kept and sent when the connection returns', async () => {
+  const user = await createUser('off'), page = await device({serviceWorkers: 'allow'});
+  await connect(page, user);
+  await go(page, '/app/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.context().setOffline(true);
+  await page.reload();
+  await add(page, 'Χωρίς δίκτυο');
+  await statusHas(page, 'Χωρίς σύνδεση', '#cloud-status');
+  await go(page, '/account/');
+  await page.getByText('Η συλλογή δουλεύει κανονικά στη συσκευή').waitFor();
+  await go(page, '/app/');
+  assert.deepEqual(await names(page), ['Χωρίς δίκτυο']);
+  assert.deepEqual(await cloud(user), []);
+  await page.context().setOffline(false);
+  await statusHas(page, 'Ο συγχρονισμός ολοκληρώθηκε', '#cloud-status');
+  assert.deepEqual(await cloud(user), ['Χωρίς δίκτυο']);
+});
+
+run('a conflict is shown and the user can keep both versions', async () => {
+  const user = await createUser('conf'), a = await device(), b = await device();
+  await go(a, '/app/'); await add(a, 'Λίρα');
+  await connect(a, user); await connect(b, user);
+  await go(a, '/app/'); await go(b, '/app/');
+  await a.context().setOffline(true); await b.context().setOffline(true);
+  await rename(a, 'Λίρα', 'Λίρα Α'); await rename(b, 'Λίρα', 'Λίρα Β');
+  await a.context().setOffline(false);
+  await statusHas(a, 'Ο συγχρονισμός ολοκληρώθηκε', '#cloud-status');
+  await b.context().setOffline(false);
+  await statusHas(b, 'συγκρούσεις περιμένουν', '#cloud-status');
+  assert.deepEqual(await names(b), ['Λίρα Β'], 'nothing is overwritten before the choice');
+  await go(b, '/account/');
+  await button(b, 'Κράτα και τα δύο').click();
+  await statusHas(b, 'Ο συγχρονισμός ολοκληρώθηκε');
+  await b.getByText('Συγκρούσεις', {exact: true}).waitFor({state: 'detached'});
+  assert.deepEqual(await cloud(user), ['Λίρα Α', 'Λίρα Β']);
+});
+
+run('a second account on the same device cannot see or receive the first account data', async () => {
+  const first = await createUser('first'), second = await createUser('second'), page = await device();
+  await go(page, '/app/'); await add(page, 'Ιδιωτικό του πρώτου');
+  await connect(page, first);
+  page.removeAllListeners('dialog'); page.on('dialog', d => d.dismiss()); // keep the local copy on sign-out
+  await button(page, 'Αποσύνδεση').click();
+  await button(page, 'Σύνδεση').waitFor();
+  page.removeAllListeners('dialog'); page.on('dialog', d => d.accept());
+  await login(page, second);
+  await button(page, 'Συμφωνώ με την αποθήκευση στο cloud').or(page.getByText('συλλογή άλλου λογαριασμού')).first().waitFor();
+  await page.getByText('συλλογή άλλου λογαριασμού').waitFor();
+  await go(page, '/app/'); await statusHas(page, 'άλλου λογαριασμού', '#cloud-status');
+  assert.deepEqual(await cloud(second), []);
+  const other = await device();
+  await login(other, second);
+  await go(other, '/app/'); assert.deepEqual(await names(other), []);
+});
+
+run('sign out can remove the local copy; export and account deletion work', async () => {
+  const user = await createUser('exp'), page = await device();
+  await go(page, '/app/'); await add(page, 'Για εξαγωγή');
+  await connect(page, user);
+  const [file] = await Promise.all([page.waitForEvent('download'), button(page, 'Εξαγωγή όλων των δεδομένων λογαριασμού').click()]);
+  const data = JSON.parse(await readFile(await file.path(), 'utf8'));
+  assert.equal(data.vault_items[0].name, 'Για εξαγωγή'); assert.equal(data.account.email, user.email);
+  await button(page, 'Αποσύνδεση').click();
+  await button(page, 'Σύνδεση').waitFor();
+  assert.equal(await stored(page), null);
+  assert.equal(await stored(page, 'coinvault-auth-v1'), null);
+  await connect(page, user);
+  await go(page, '/app/'); assert.deepEqual(await names(page), ['Για εξαγωγή'], 'restored from the cloud');
+  await go(page, '/account/');
+  await page.getByLabel('Για διαγραφή λογαριασμού').fill('DELETE');
+  await button(page, 'Διαγραφή λογαριασμού').click();
+  await statusHas(page, 'Ο λογαριασμός διαγράφηκε');
+  await assert.rejects(signIn(user.email));
+  assert.ok(await stored(page), 'the device keeps its copy');
+});
+
+run('discovery pass shows 3 credits and no payment control exists', async () => {
+  const user = await createUser('pass'), page = await device();
+  await login(page, user);
+  await button(page, 'Ενεργοποίηση Discovery Pass (7 ημέρες, 3 credits)').click();
+  await page.getByText('Credits: 3.').waitFor();
+  assert.equal(await page.getByRole('button', {name: /αγορά|πληρωμ|συνδρομή/i}).count(), 0);
+});
+
+run('admin page: refused to a normal user, works for an admin after TOTP', async () => {
+  const normal = await createUser('plain'), boss = await createUser('boss'), page = await device(), admin = await device();
+  await login(page, normal);
+  await go(page, '/admin/'); await page.getByText('Η σελίδα είναι μόνο για διαχειριστή').waitFor();
+  assert.equal(await page.getByText(boss.email).count(), 0);
+
+  sql(`insert into public.user_roles(user_id, role) values ('${boss.id}', 'admin')`);
+  await login(admin, boss);
+  await button(admin, 'Ενεργοποίηση δεύτερου παράγοντα').click();
+  const secret = (await admin.getByText('Κλειδί: ').textContent()).replace('Κλειδί: ', '');
+  await admin.getByLabel('Κωδικός 6 ψηφίων').fill(totp(secret));
+  await button(admin, 'Επιβεβαίωση').click();
+  await admin.getByText('Ο δεύτερος παράγοντας (κωδικός από εφαρμογή) είναι ενεργός.').waitFor();
+  await go(admin, '/admin/');
+  await admin.getByText('Η δημόσια εγγραφή είναι κλειστή.').waitFor();
+  const row = admin.locator('article').filter({hasText: normal.email});
+  await row.getByRole('button', {name: 'Προσθήκη credits'}).click();
+  await row.getByText('Credits: 3').waitFor();
+});
+
+run('iPad: account, app and admin pages fit and every control has a name', async () => {
+  const user = await createUser('ipad'), ipad = devices['iPad (gen 7)'];
+  for (const viewport of [ipad.viewport, {width: ipad.viewport.height, height: ipad.viewport.width}, {width: 375, height: 700}]) {
+    const page = await device({...ipad, viewport, serviceWorkers: 'block'});
+    await login(page, user);
+    await page.getByRole('heading', {name: 'Ασφάλεια'}).waitFor();
+    for (const path of ['/account/', '/app/', '/admin/']) {
+      await go(page, path); await page.waitForLoadState('networkidle');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path + ' overflows at ' + viewport.width);
+      const unnamed = await page.evaluate(() => [...document.querySelectorAll('input,select,textarea,button')]
+        .filter(n => !(n.labels?.length || n.getAttribute('aria-label') || n.textContent.trim())).map(n => n.outerHTML));
+      assert.deepEqual(unnamed, [], path);
+    }
+  }
+});
+
+run('no secret key is present in any published file', async () => {
+  for (const root of [join(dir, 'public'), join(REPO, 'public')])
+    for (const f of await readdir(root, {recursive: true, withFileTypes: true})) {
+      if (!f.isFile()) continue;
+      const text = await readFile(join(f.parentPath, f.name), 'latin1');
+      assert.ok(!/sb_secret_[A-Za-z0-9_]{8}|service_role"|eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZS/.test(text), f.name);
+    }
+});

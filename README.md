@@ -4,6 +4,8 @@ Collectors World ,Marketplace and more
 
 ---
 
+> **Branch `phase2-auth-vault` (V6.1):** λογαριασμοί και cloud συλλογή με Supabase, σε δοκιμή. Δες `docs/PHASE2-REPORT.md`, `docs/PHASE2-STAGING.md` και `docs/FEATURE-INVENTORY.md`. Το κείμενο παρακάτω περιγράφει το Phase 1.
+
 # CoinVault Intelligence V6.0 — Phase 1 / Alpha
 
 Browser & PWA first. Ελληνική, responsive ιστοσελίδα, δωρεάν εκπαιδευτικό περιεχόμενο, Captain Collector, βιβλίο και πραγματικό local-only Collection Vault. Δεν είναι ακόμη δημόσια εμπορική υπηρεσία. Δεν περιλαμβάνει backend, online συνδρομές, AI ή ενεργό marketplace.

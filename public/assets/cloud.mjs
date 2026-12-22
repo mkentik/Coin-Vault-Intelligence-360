@@ -1,0 +1,145 @@
+// Small Supabase client (Auth + RPC) and the sync run. No third-party code.
+import {SUPABASE_URL, SUPABASE_KEY} from './config.mjs';
+import {decode, encode} from './model.mjs';
+import {diff, merge} from './sync.mjs';
+
+export const configured = !!(SUPABASE_URL && SUPABASE_KEY);
+export const POLICY = '2026-12-alpha';
+export const VAULT = 'coinvault-alpha-v1';
+export const AUTH = 'coinvault-auth-v1';
+export const META = 'coinvault-sync-v1';
+export const BACKUP = 'coinvault-premigration-v1';
+
+const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+export const session = () => read(AUTH);
+export const meta = () => read(META) ?? {userId: null, base: {}, conflicts: [], lastSync: null};
+export const saveMeta = m => localStorage.setItem(META, JSON.stringify(m));
+export const localRaw = () => localStorage.getItem(VAULT);
+export const localItems = () => { const raw = localRaw(); return raw === null ? [] : decode(raw); };
+export function writeLocal(items) {
+  localStorage.setItem(VAULT, encode(items));
+  window.dispatchEvent(new StorageEvent('storage', {key: VAULT})); // same tab: vault.js reloads
+}
+
+export class CloudError extends Error { constructor(code, status) { super(code); this.code = code; this.status = status; } }
+
+async function request(path, {method = 'GET', body, token} = {}) {
+  let r;
+  try {
+    r = await fetch(SUPABASE_URL + path, {method, cache: 'no-store', headers: {apikey: SUPABASE_KEY,
+      ...(token ? {Authorization: 'Bearer ' + token} : {}), ...(body ? {'Content-Type': 'application/json'} : {})},
+      body: body && JSON.stringify(body)});
+  } catch { throw new CloudError('offline', 0); }
+  const text = await r.text();
+  let data = null; try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  if (!r.ok) throw new CloudError(data?.message || data?.error_code || data?.msg || String(r.status), r.status);
+  return data;
+}
+
+const claims = token => { try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch { return {}; } };
+
+function keep(data, previous) {
+  const user = data.user ?? previous.user;
+  const s = {access_token: data.access_token, refresh_token: data.refresh_token,
+    expires_at: claims(data.access_token).exp * 1000, aal: claims(data.access_token).aal,
+    user: {id: user.id, email: user.email, factors: (user.factors ?? []).filter(f => f.status === 'verified').map(f => ({id: f.id}))}};
+  localStorage.setItem(AUTH, JSON.stringify(s));
+  return s;
+}
+
+const locked = (name, fn) => navigator.locks ? navigator.locks.request(name, fn) : fn();
+
+export async function token() {
+  return locked('coinvault-token', async () => {
+    const s = session();
+    if (!s) throw new CloudError('not_signed_in', 401);
+    if (s.expires_at - Date.now() > 60000) return s.access_token;
+    try {
+      return keep(await request('/auth/v1/token?grant_type=refresh_token', {method: 'POST', body: {refresh_token: s.refresh_token}}), s).access_token;
+    } catch (e) {
+      if (e.status >= 400 && e.status < 500) { localStorage.removeItem(AUTH); throw new CloudError('not_signed_in', 401); }
+      throw e;
+    }
+  });
+}
+
+export const needsMfa = (s = session()) => !!s && s.user.factors.length > 0 && s.aal !== 'aal2';
+export async function signIn(email, password) {
+  return keep(await request('/auth/v1/token?grant_type=password', {method: 'POST', body: {email, password}}), {});
+}
+export async function refreshUser() {
+  const t = await token(), user = await request('/auth/v1/user', {token: t}), s = session();
+  return keep({access_token: s.access_token, refresh_token: s.refresh_token, user}, s);
+}
+export async function signOut() {
+  try { await request('/auth/v1/logout?scope=local', {method: 'POST', token: await token()}); } catch { /* offline: the device forgets anyway */ }
+  localStorage.removeItem(AUTH);
+}
+export async function changePassword(password) { await request('/auth/v1/user', {method: 'PUT', token: await token(), body: {password}}); }
+export async function enrollTotp() {
+  return request('/auth/v1/factors', {method: 'POST', token: await token(), body: {factor_type: 'totp', friendly_name: 'CoinVault ' + Date.now()}});
+}
+export async function verifyTotp(factorId, code) {
+  const t = await token();
+  const challenge = await request(`/auth/v1/factors/${factorId}/challenge`, {method: 'POST', token: t});
+  const data = await request(`/auth/v1/factors/${factorId}/verify`, {method: 'POST', token: t, body: {challenge_id: challenge.id, code}});
+  return keep(data, session());
+}
+
+export async function rpc(name, args = {}) { return request('/rest/v1/rpc/' + name, {method: 'POST', token: await token(), body: args}); }
+export async function select(path) { return request('/rest/v1/' + path, {token: await token()}); }
+
+// Public Auth settings; used to warn the admin if registration was left open.
+export const authSettings = () => request('/auth/v1/settings');
+export async function updateProfile(id, patch) {
+  await request('/rest/v1/profiles?id=eq.' + encodeURIComponent(id), {method: 'PATCH', token: await token(), body: patch});
+}
+
+// Returns {state}. Never changes local data unless the server answered.
+export function sync({allowDeletes = false} = {}) {
+  return locked('coinvault-sync', async () => {
+    const s = session();
+    if (!configured || !s) return {state: 'signed-out'};
+    const m = meta();
+    if (!m.userId) return {state: 'not-linked'};
+    if (m.userId !== s.user.id) return {state: 'other-account'};
+    let sent, raw;
+    try { raw = localRaw(); sent = localItems(); } catch { return {state: 'local-damaged'}; }
+    const base = raw === null ? {} : m.base; // a cleared device downloads again; it never deletes the cloud copy
+    const changes = diff(sent, base);
+    const deletions = changes.filter(c => c.deleted).length;
+    if (deletions > 5 && !allowDeletes) return {state: 'confirm-deletes', deletions};
+    try {
+      const reply = await rpc('sync_vault', {p_changes: changes});
+      if (session()?.user.id !== s.user.id || (raw !== null && localRaw() === null)) return {state: 'interrupted'};
+      const merged = merge({sent, current: localItems(), base, items: reply.items, conflicts: reply.conflicts});
+      writeLocal(merged.items);
+      saveMeta({...m, base: merged.base, conflicts: merged.conflicts, lastSync: new Date().toISOString()});
+      return {state: 'ok', conflicts: merged.conflicts.length};
+    } catch (e) {
+      return {state: e.code ?? e.message};
+    }
+  });
+}
+
+export const MESSAGES = {
+  ok: 'Ο συγχρονισμός ολοκληρώθηκε.',
+  offline: 'Χωρίς σύνδεση. Οι αλλαγές μένουν στη συσκευή και θα σταλούν αργότερα.',
+  'signed-out': 'Δεν έχεις συνδεθεί.',
+  not_signed_in: 'Η σύνδεση έληξε. Συνδέσου ξανά.',
+  'not-linked': 'Η συλλογή αυτής της συσκευής δεν έχει συνδεθεί ακόμα με τον λογαριασμό.',
+  'other-account': 'Η συσκευή έχει συλλογή άλλου λογαριασμού. Δεν στέλνεται τίποτα.',
+  'local-damaged': 'Τα τοπικά δεδομένα δεν διαβάζονται. Δεν στάλθηκε και δεν άλλαξε τίποτα.',
+  'confirm-deletes': 'Πολλές διαγραφές περιμένουν επιβεβαίωση στη σελίδα Λογαριασμός.',
+  consent_required: 'Δεν έχεις δώσει συγκατάθεση για αποθήκευση στο cloud.',
+  account_suspended: 'Ο λογαριασμός είναι σε αναστολή. Μπορείς να κάνεις εξαγωγή των δεδομένων σου.',
+  item_limit: 'Ξεπερνιέται το όριο των 1000 αντικειμένων.',
+  invalid_credentials: 'Λάθος email ή κωδικός.',
+  'Invalid login credentials': 'Λάθος email ή κωδικός.',
+  pass_already_used: 'Έχεις ήδη χρησιμοποιήσει το Discovery Pass.',
+  admin_requires_role_and_mfa: 'Πρέπει να έχεις ρόλο διαχειριστή και να δώσεις τον κωδικό δεύτερου παράγοντα.',
+  mfa_required: 'Δώσε πρώτα τον κωδικό δεύτερου παράγοντα.',
+  too_many_changes: 'Πάρα πολλές αλλαγές συγκατάθεσης. Επικοινώνησε με τον διαχειριστή.',
+  interrupted: 'Ο συγχρονισμός διακόπηκε. Δοκίμασε ξανά.',
+};
+export const message = code => MESSAGES[code] ?? 'Κάτι δεν πέτυχε (' + code + ').';
