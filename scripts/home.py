@@ -12,7 +12,9 @@ ITEMS=[
  ('card.webp','Συλλεκτική κάρτα','Collectible card','Σειρά, αριθμός κάρτας, γωνίες και επιφάνεια.','Set, card number, corners and surface.'),
  ('medal.webp','Μετάλλιο','Medal','Αφορμή έκδοσης, υλικό, κορδέλα και θήκη.','Occasion of issue, material, ribbon and case.'),
  ('watch.webp','Ρολόι','Watch','Κατασκευαστής, μηχανισμός, ιστορικό συντήρησης.','Maker, movement, service history.'),
- ('bar.webp','Μπάρα χρυσού','Gold bar','Βάρος, καθαρότητα, χυτήριο και σειριακός αριθμός.','Weight, fineness, refiner and serial number.')]
+ ('bar.webp','Μπάρα χρυσού','Gold bar','Βάρος, καθαρότητα, χυτήριο και σειριακός αριθμός.','Weight, fineness, refiner and serial number.'),
+ ('pen.webp','Συλλεκτική πένα','Collectible pen','Κατασκευαστής, υλικά, μύτη, αριθμός έκδοσης και κουτί.','Maker, materials, nib, edition number and box.'),
+ ('gem.webp','Ορυκτά & πολύτιμοι λίθοι','Minerals & gemstones','Είδος, βάρος σε καράτια, προέλευση και πιστοποιητικό.','Species, carat weight, origin and certificate.')]
 PLAN_EN=['An organised collection and basic estimates.','Comparisons and more tools.','Analyses with sources.','Tools for professional dealers.']
 ART='/assets/home/'
 
@@ -33,8 +35,8 @@ def body(cloud,plans,book_url,link,grid,journal,socials):
               'Free sign-up is not open yet. Until then your collection stays on your device.','p',' class="note" role="status" id="soon" hidden'))
     hero=('<section class="hero"><div class="w"><div class="switches"><button type="button" id="lang">English</button><button type="button" id="theme">Σκούρο θέμα</button></div><div class="cols"><div>'
         +t('Κάθε αντικείμενο της συλλογής σου, σε μία θέση','Every piece of your collection, in one place','h1')
-        +t('Νομίσματα, χαρτονομίσματα, γραμματόσημα, κάρτες, μετάλλια, ρολόγια, μπάρες χρυσού. Για αρχάριους, έμπειρους συλλέκτες, επενδυτές και εμπόρους.',
-           'Coins, banknotes, stamps, cards, medals, watches, gold bars. For beginners, experienced collectors, investors and dealers.','p')
+        +t('Νομίσματα, χαρτονομίσματα, γραμματόσημα, κάρτες, μετάλλια, ρολόγια, μπάρες χρυσού, πένες, ορυκτά και πολύτιμοι λίθοι. Για αρχάριους, έμπειρους συλλέκτες, επενδυτές και εμπόρους.',
+           'Coins, banknotes, stamps, cards, medals, watches, gold bars, pens, minerals and gemstones. For beginners, experienced collectors, investors and dealers.','p')
         +'<a class="btn main" href="/app/">'+t('Ξεκίνα τη συλλογή σου','Start your collection')+'</a>'+signup
         +'</div><div><div class="tray" role="group" aria-label="Είδη συλλεκτισμού">'+''.join(slot(i,x) for i,x in enumerate(ITEMS))+'</div>'
         +f'<div class="caption" aria-live="polite"><img id="cp" src="{ART}coin.webp" alt=""><strong id="cn">Νόμισμα</strong><span id="ct">{ITEMS[0][3]}</span>'

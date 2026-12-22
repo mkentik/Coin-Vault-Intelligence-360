@@ -28,7 +28,7 @@ class Site(unittest.TestCase):
             self.assertIn(url,all_links)
     def test_precache(self):
         m=re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text())
-        paths=json.loads(m.group(1));self.assertEqual(len(paths),51)
+        paths=json.loads(m.group(1));self.assertEqual(len(paths),53)
         class Quiet(SimpleHTTPRequestHandler):
             def log_message(self,*args):pass
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))
