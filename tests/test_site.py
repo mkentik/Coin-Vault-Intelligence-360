@@ -13,7 +13,7 @@ class Links(HTMLParser):
             if k in ('href','src') and v:self.links.append(v)
 class Site(unittest.TestCase):
     def test_links(self):
-        pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),13)
+        pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),15)
         all_links=set()
         for p in pages:
             html=p.read_text();self.assertIn('noindex',html)
@@ -28,7 +28,7 @@ class Site(unittest.TestCase):
             self.assertIn(url,all_links)
     def test_precache(self):
         m=re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text())
-        paths=json.loads(m.group(1));self.assertEqual(len(paths),20)
+        paths=json.loads(m.group(1));self.assertEqual(len(paths),29)
         class Quiet(SimpleHTTPRequestHandler):
             def log_message(self,*args):pass
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))
