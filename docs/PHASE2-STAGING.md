@@ -23,7 +23,7 @@ Staging σημαίνει δοκιμαστικό αντίγραφο, χωριστ
 ## Βήμα 3. Δεύτερος Worker στη Cloudflare
 1. **Workers & Pages → Create → Import a repository** και διάλεξε το `Coin-Vault-Intelligence-360`.
 2. Όνομα: `coinvault-staging`. Production branch: `phase2-auth-vault`.
-3. Build command: κενό. Deploy command: `npx wrangler deploy --name coinvault-staging`.
+3. Build command: `npm run build` (ή κενό, γιατί το `public/` είναι ήδη στο git). Deploy command: `npx wrangler deploy --name coinvault-staging`.
 4. Στον παλιό Worker `coin-vault-intelligence-360` μην αλλάξεις κάτι.
 
 Η νέα διεύθυνση έχει δικό της τοπικό αποθηκευτικό χώρο. Η συλλογή της ζωντανής σελίδας δεν εμφανίζεται εκεί.
