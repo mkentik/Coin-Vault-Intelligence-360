@@ -1,5 +1,7 @@
 # Αναφορά Phase 0 και Phase 1 (22/12/2026)
 
+**Κατάσταση:** ο ιδιοκτήτης αποδέχτηκε το Phase 1 στις 22/12/2026. Το Phase 2 παραμένει κλειδωμένο.
+
 ## Phase 0: τι βρέθηκε
 - Το `Coin-Vault-Intelligence-360` είχε μόνο ένα README δύο γραμμών και το ZIP του V6.0 starter. Δεν είχε εφαρμογή.
 - Το `CoinVault-Intelligence.` έχει μόνο το `CoinVault_Master_Pack.zip` (V3.0, 19/12). Το V3 γράφει ότι είναι «specification and executable reference pack, not a deployed app». Δεν άλλαξε τίποτα εκεί.
