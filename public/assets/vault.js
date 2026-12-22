@@ -1,25 +1,158 @@
-import{cats,MAX_ITEMS,item,decode,encode,totals,profit}from './model.mjs';
-const key='coinvault-alpha-v1';const $=id=>document.getElementById(id);const fmt=x=>new Intl.NumberFormat('el-GR',{style:'currency',currency:'EUR'}).format(x);
-let rows=[],edit=null,available=true;
-const say=t=>$('status').textContent=t;
-function load(){try{const saved=localStorage.getItem(key);rows=saved?decode(saved):[];available=true;}catch(e){available=false;say('Η τοπική αποθήκευση δεν είναι διαθέσιμη ή περιέχει μη έγκυρα δεδομένα. Δεν θα αντικατασταθεί αυτόματα.');}}
-load();
-function save(next){if(!available)throw new Error('Αποθήκευση μη διαθέσιμη.');localStorage.setItem(key,encode(next));rows=next;render();changed();}
-// Tells the optional cloud sync (autosync.js) that this tab wrote the vault.
-function changed(){window.dispatchEvent(new Event('vault:changed'));}
-function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
-function reset(){edit=null;$('item-form').reset();$('form-heading').textContent='Νέο αντικείμενο';$('cancel-edit').hidden=true;}
-function render(){const t=totals(rows);$('count').textContent=t.count;$('cost').textContent=fmt(t.cost);$('value').textContent=fmt(t.value);
- const q=$('filter').value.toLocaleLowerCase('el');const grid=$('items');grid.replaceChildren();
- const filtered=rows.filter(v=>(v.name+' '+v.category).toLocaleLowerCase('el').includes(q));if(!filtered.length){grid.append(node('p','Δεν βρέθηκαν αντικείμενα.'));return;}
- for(const r of filtered){const card=node('article','');card.className='card';card.append(node('small',r.category),node('h3',r.name),node('p','Κόστος '+fmt(r.cost)+' · Εκτίμηση '+fmt(r.value)));if(r.notes)card.append(node('p',r.notes));const actions=node('div','');actions.className='actions';const change=node('button','Επεξεργασία');change.addEventListener('click',()=>{edit=r.id;for(const k of ['name','category','cost','value','notes'])$('item-form').elements[k].value=r[k];$('form-heading').textContent='Επεξεργασία αντικειμένου';$('cancel-edit').hidden=false;$('item-form').elements.name.focus();});const del=node('button','Διαγραφή');del.addEventListener('click',()=>{if(confirm('Διαγραφή αυτού του αντικειμένου;'))try{save(rows.filter(x=>x.id!==r.id));if(edit===r.id)reset();say('Διαγράφηκε.');}catch(e){say(e.message);}});actions.append(change,del);card.append(actions);grid.append(card)}
+import {MAX_ITEMS, item, decode, encode, totals, profit} from './model.mjs';
+import {category, fieldsFor} from './categories.mjs';
+import {metalValue, caratValue, comparables, gain} from './valuation.mjs';
+import {L, put} from './i18n.mjs';
+const key = 'coinvault-alpha-v1';
+const $ = id => document.getElementById(id);
+const form = $('item-form');
+const fmt = x => new Intl.NumberFormat(L('el-GR', 'en-IE'), {style: 'currency', currency: 'EUR'}).format(x);
+const signed = x => (x > 0 ? '+' : '') + fmt(x);
+let rows = [], edit = null, available = true;
+const say = (el, en) => put($('status'), en === undefined ? el : [el, en]);
+const report = e => e.en ? say(e.message, e.en) : say(e.message);
+function node(tag, text) { const n = document.createElement(tag); if (text !== undefined) put(n, text); return n; }
+
+function load() {
+  try { const saved = localStorage.getItem(key); rows = saved ? decode(saved) : []; available = true; }
+  catch { available = false; say('Η τοπική αποθήκευση δεν είναι διαθέσιμη ή περιέχει μη έγκυρα δεδομένα. Δεν θα αντικατασταθεί αυτόματα.', 'Local storage is unavailable or holds invalid data. It will not be overwritten automatically.'); }
 }
-$('item-form').addEventListener('submit',e=>{e.preventDefault();try{if(!edit&&rows.length>=MAX_ITEMS)throw new Error('Συμπληρώθηκε το τοπικό όριο 1000 αντικειμένων.');const data=Object.fromEntries(new FormData(e.target));const r=item(data,edit||crypto.randomUUID());save(edit?rows.map(x=>x.id===edit?r:x):[...rows,r]);reset();say('Αποθηκεύτηκε σε αυτόν τον browser.');}catch(e){say(e.message)}});
-$('cancel-edit').addEventListener('click',reset);$('filter').addEventListener('input',render);
-$('export').addEventListener('click',()=>{const u=URL.createObjectURL(new Blob([encode(rows)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='coinvault-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);say('Το αντίγραφο δημιουργήθηκε.')});
-$('import').addEventListener('change',async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>2*1024*1024)throw new Error('Μέγιστο μέγεθος 2MB.');const next=decode(await f.text());if(!confirm('Η εισαγωγή θα αντικαταστήσει '+rows.length+' εγγραφές. Έχεις κρατήσει αντίγραφο;'))return;localStorage.setItem(key,encode(next));available=true;rows=next;reset();render();changed();say('Εισήχθησαν '+rows.length+' εγγραφές.');}catch(err){say('Η εισαγωγή απέτυχε: '+err.message)}finally{e.target.value=''}});
-$('clear').addEventListener('click',()=>{if(!confirm('Να διαγραφούν οριστικά όλα τα τοπικά αντικείμενα;'))return;try{localStorage.removeItem(key);rows=[];available=true;reset();render();say('Διαγράφηκαν τα τοπικά δεδομένα.');}catch(e){say(e.message)}});
-function calc(){try{$('profit').textContent=fmt(profit(Object.fromEntries(['sale','buy','fee','other'].map(id=>[id,$(id).value]))));}catch(e){$('profit').textContent='Μη έγκυρη εισαγωγή';}}
+load();
+function save(next) {
+  if (!available) throw Object.assign(new Error('Αποθήκευση μη διαθέσιμη.'), {en: 'Storage is unavailable.'});
+  localStorage.setItem(key, encode(next)); rows = next; render(); changed();
+}
+// Tells the optional cloud sync (autosync.js) that this tab wrote the vault.
+function changed() { window.dispatchEvent(new Event('vault:changed')); }
+
+// The registration fields of the chosen category, from the shared registry.
+function showFields(values = {}) {
+  $('details').replaceChildren(...fieldsFor(form.elements.category.value).map(f => {
+    const label = node('label'), input = node(f.type === 'select' ? 'select' : 'input');
+    input.name = f.key;
+    if (f.type === 'select') input.append(...[['', '—', '—'], ...f.options].map(([value, el, en]) => { const o = node('option', [el, en]); o.value = value; return o; }));
+    else if (f.type === 'number') Object.assign(input, {type: 'number', min: f.min, max: f.max, step: f.step});
+    else input.maxLength = 120;
+    input.value = values[f.key] ?? '';
+    label.append(node('span', [f.el, f.en]), input);
+    return label;
+  }));
+  update();
+}
+const number = name => { const v = form.elements[name]?.value; return v === undefined || v === '' ? undefined : Number(v); };
+const inputs = names => Object.fromEntries(names.map(n => [n, number(n)]));
+const metal = () => metalValue(inputs(['weight_g', 'purity', 'spot', 'premium']));
+const stone = () => caratValue(inputs(['carat', 'price_per_carat']));
+const median = () => { try { return comparables($('comps').value); } catch { return NaN; } };
+// Live results of the calculators and profit or loss of the values in the form.
+function update() {
+  const has = name => !!form.elements[name];
+  $('metal-tool').hidden = !has('spot'); $('carat-tool').hidden = !has('price_per_carat');
+  const show = (id, v) => put($(id), v === null ? '—' : Number.isNaN(v) ? ['Μη έγκυρη εισαγωγή', 'Invalid input'] : fmt(v));
+  show('metal-value', metal()); show('carat-value', stone()); show('comps-value', median());
+  const cost = number('cost'), value = number('value');
+  show('item-gain', null);
+  if (Number.isFinite(cost) && Number.isFinite(value)) put($('item-gain'), signed(gain({cost, value})));
+}
+function reset() {
+  edit = null; form.reset(); $('comps').value = ''; showFields();
+  put($('form-heading'), ['Νέο αντικείμενο', 'New item']); $('cancel-edit').hidden = true;
+}
+function start(r) {
+  edit = r.id;
+  for (const k of ['name', 'category', 'cost', 'value', 'notes']) form.elements[k].value = r[k];
+  showFields(r.details);
+  put($('form-heading'), ['Επεξεργασία αντικειμένου', 'Edit item']); $('cancel-edit').hidden = false; form.elements.name.focus();
+}
+
+// What a card shows for one detail: the label and the value, both translatable.
+const described = r => fieldsFor(r.category).filter(f => r.details[f.key] !== undefined).map(f => {
+  const option = f.options?.find(o => o[0] === r.details[f.key]);
+  return {label: [f.el + ': ', f.en + ': '], value: option ? [option[1], option[2]] : String(r.details[f.key])};
+});
+const searchable = r => {
+  const c = category(r.category);
+  return [r.name, c.el, c.en, ...described(r).flatMap(d => [d.value].flat())].join(' ').toLocaleLowerCase('el');
+};
+function card(r) {
+  const c = category(r.category), a = node('article'), actions = node('div'), list = node('ul');
+  a.className = 'card'; list.className = 'details';
+  list.append(...described(r).map(d => { const li = node('li'); li.append(node('span', d.label), node('span', d.value)); return li; }));
+  const money = node('p'), result = node('p');
+  money.append(node('span', ['Κόστος ', 'Cost ']), fmt(r.cost) + ' · ', node('span', ['Εκτίμηση ', 'Estimate ']), fmt(r.value));
+  result.append(node('span', ['Κέρδος / ζημία ', 'Profit / loss ']), signed(gain(r)));
+  a.append(node('small', [c.el, c.en]), node('h3', r.name), money, result, list);
+  if (r.notes) a.append(node('p', r.notes));
+  const change = node('button', ['Επεξεργασία', 'Edit']); change.addEventListener('click', () => start(r));
+  const del = node('button', ['Διαγραφή', 'Delete']);
+  del.addEventListener('click', () => {
+    if (!confirm(L('Διαγραφή αυτού του αντικειμένου;', 'Delete this item?'))) return;
+    try { save(rows.filter(x => x.id !== r.id)); if (edit === r.id) reset(); say('Διαγράφηκε.', 'Deleted.'); } catch (e) { report(e); }
+  });
+  actions.className = 'actions'; actions.append(change, del); a.append(actions);
+  return a;
+}
+function render() {
+  const t = totals(rows);
+  $('count').textContent = t.count; $('cost').textContent = fmt(t.cost); $('value').textContent = fmt(t.value);
+  const q = $('filter').value.toLocaleLowerCase('el');
+  const filtered = rows.filter(r => searchable(r).includes(q));
+  $('items').replaceChildren(...(filtered.length ? filtered.map(card) : [node('p', ['Δεν βρέθηκαν αντικείμενα.', 'No items found.'])]));
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  try {
+    if (!edit && rows.length >= MAX_ITEMS) throw Object.assign(new Error('Συμπληρώθηκε το τοπικό όριο 1000 αντικειμένων.'), {en: 'The local limit of 1000 items is reached.'});
+    const data = Object.fromEntries(new FormData(form));
+    data.details = Object.fromEntries(fieldsFor(data.category).map(f => [f.key, data[f.key]]));
+    const r = item(data, edit || crypto.randomUUID());
+    save(edit ? rows.map(x => x.id === edit ? r : x) : [...rows, r]); reset(); say('Αποθηκεύτηκε σε αυτόν τον browser.', 'Saved in this browser.');
+  } catch (err) { report(err); }
+});
+form.elements.category.addEventListener('change', () => showFields());
+form.addEventListener('input', update);
+$('comps').addEventListener('input', update);
+for (const [id, result] of [['use-metal', metal], ['use-carat', stone], ['use-comps', median]]) $(id).addEventListener('click', () => {
+  const v = result();
+  if (!Number.isFinite(v)) return say('Συμπλήρωσε πρώτα τα πεδία του υπολογισμού.', 'Fill in the fields of the calculation first.');
+  form.elements.value.value = v; update();
+});
+$('cancel-edit').addEventListener('click', reset);
+$('filter').addEventListener('input', render);
+$('export').addEventListener('click', () => {
+  const u = URL.createObjectURL(new Blob([encode(rows)], {type: 'application/json'}));
+  const a = document.createElement('a'); a.href = u; a.download = 'coinvault-backup.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 1000); say('Το αντίγραφο δημιουργήθηκε.', 'The backup was created.');
+});
+$('import').addEventListener('change', async e => {
+  try {
+    const f = e.target.files[0]; if (!f) return;
+    if (f.size > 2 * 1024 * 1024) throw Object.assign(new Error('Μέγιστο μέγεθος 2MB.'), {en: 'Maximum size is 2MB.'});
+    const next = decode(await f.text());
+    if (!confirm(L(`Η εισαγωγή θα αντικαταστήσει ${rows.length} εγγραφές. Έχεις κρατήσει αντίγραφο;`, `The import will replace ${rows.length} records. Have you kept a backup?`))) return;
+    localStorage.setItem(key, encode(next)); available = true; rows = next; reset(); render(); changed();
+    say(`Εισήχθησαν ${rows.length} εγγραφές.`, `${rows.length} records imported.`);
+  } catch (err) {
+    say('Η εισαγωγή απέτυχε: ' + err.message, 'Import failed: ' + (err.en ?? err.message));
+  } finally { e.target.value = ''; }
+});
+$('clear').addEventListener('click', () => {
+  if (!confirm(L('Να διαγραφούν οριστικά όλα τα τοπικά αντικείμενα;', 'Permanently delete all local items?'))) return;
+  try { localStorage.removeItem(key); rows = []; available = true; reset(); render(); say('Διαγράφηκαν τα τοπικά δεδομένα.', 'Local data deleted.'); }
+  catch (e) { report(e); }
+});
+function calc() {
+  try { put($('profit'), fmt(profit(Object.fromEntries(['sale', 'buy', 'fee', 'other'].map(id => [id, $(id).value]))))); }
+  catch { put($('profit'), ['Μη έγκυρη εισαγωγή', 'Invalid input']); }
+}
 // Another tab wrote the vault: reload it, so the next save here does not drop that change.
-window.addEventListener('storage',e=>{if(e.key!==key&&e.key!==null)return;load();if(edit&&!rows.some(r=>r.id===edit)){reset();say('Το αντικείμενο που επεξεργαζόσουν διαγράφηκε σε άλλη καρτέλα.');}render();});
-for(const id of ['sale','buy','fee','other'])$(id).addEventListener('input',calc);render();calc();
+window.addEventListener('storage', e => {
+  if (e.key !== key && e.key !== null) return;
+  load();
+  if (edit && !rows.some(r => r.id === edit)) { reset(); say('Το αντικείμενο που επεξεργαζόσουν διαγράφηκε σε άλλη καρτέλα.', 'The item you were editing was deleted in another tab.'); }
+  render();
+});
+// Amounts are formatted for the chosen language.
+window.addEventListener('cv:lang', () => { render(); calc(); update(); });
+for (const id of ['sale', 'buy', 'fee', 'other']) $(id).addEventListener('input', calc);
+showFields(); render(); calc();

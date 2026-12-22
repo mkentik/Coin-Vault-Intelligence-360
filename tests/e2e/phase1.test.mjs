@@ -251,6 +251,7 @@ test('offline install, offline use, then update', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'cv-e2e-'));
   await cp(PUBLIC, join(dir, 'public'), {recursive: true});
   await cp(join(REPO, 'scripts'), join(dir, 'scripts'), {recursive: true});
+  await cp(join(REPO, 'config', 'categories.json'), join(dir, 'config', 'categories.json'));
   let server = await serve(join(dir, 'public'));
   try {
     await withPage(async page => {
@@ -297,7 +298,7 @@ test('home: the display case switches items and every image loads', () => withPa
     await page.getByRole('button', {name}).click();
     assert.match(await page.locator('#cp').getAttribute('src'), file);
   }
-  await page.getByRole('button', {name: 'Μπάρα χρυσού'}).click();
+  await page.getByRole('button', {name: 'Μπάρες'}).click();
   assert.match(await page.locator('#cp').getAttribute('src'), /bar\.webp$/);
   await page.getByRole('button', {name: 'Συλλεκτική κάρτα'}).click();
   assert.equal(await page.locator('#cn').textContent(), 'Συλλεκτική κάρτα');
@@ -322,4 +323,130 @@ test('home: language and theme are switched and remembered', () => withPage(asyn
   assert.equal(await page.locator('h1').textContent(), 'Κάθε αντικείμενο της συλλογής σου, σε μία θέση');
   await page.goto(site.origin + '/knowledge/');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark', 'theme applies to the whole site');
+}));
+
+const CATEGORIES = JSON.parse(await readFile(join(REPO, 'config', 'categories.json'), 'utf8')).categories;
+const form = page => page.locator('#item-form');
+
+test('vault: a bar is registered with independent metal and type, valued, kept and exported', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  assert.deepEqual(await form(page).locator('[name=category] option').evaluateAll(o => o.map(x => x.value)), CATEGORIES.map(c => c.value));
+  await form(page).getByLabel('Όνομα').fill('Pamp 100g');
+  await form(page).getByLabel('Κατηγορία').selectOption('Μπάρες');
+  assert.equal(await form(page).locator('[name=metal] option').count(), 8, 'empty choice and 7 metals');
+  assert.equal(await form(page).locator('[name=bar_type] option').count(), 11, 'empty choice and 10 types');
+  await form(page).locator('[name=metal]').selectOption('palladium');
+  await form(page).locator('[name=bar_type]').selectOption('hand_poured');
+  for (const [name, value] of Object.entries({manufacturer: 'PAMP', country: 'CH', year: '2024', weight_g: '100',
+    purity: '999.5', serial: 'X1', certification: 'assay', spot: '30', premium: '10'}))
+    await form(page).locator(`[name=${name}]`).fill(value);
+  await form(page).locator('[name=condition]').selectOption('unc');
+  await form(page).getByLabel('Κόστος αγοράς').fill('3000');
+  assert.match(await page.locator('#metal-value').textContent(), /3\.298,35/);
+  await page.getByRole('button', {name: 'Χρήση αξίας μετάλλου ως εκτίμηση'}).click();
+  assert.equal(await form(page).locator('[name=value]').inputValue(), '3298.35');
+  assert.match(await page.locator('#item-gain').textContent(), /298,35/);
+  await form(page).getByRole('button', {name: 'Αποθήκευση'}).click();
+  await page.reload();
+  const card = page.locator('#items article');
+  for (const text of ['Μπάρες', 'Παλλάδιο', 'Χυτή στο χέρι', 'PAMP', 'X1', '298,35']) assert.match(await card.textContent(), new RegExp(text), text);
+  await page.locator('#filter').fill('παλλάδιο');
+  assert.equal(await card.count(), 1);
+  await card.getByRole('button', {name: 'Επεξεργασία'}).click();
+  assert.equal(await form(page).locator('[name=bar_type]').inputValue(), 'hand_poured');
+  assert.equal(await form(page).locator('[name=weight_g]').inputValue(), '100');
+  const [saved] = JSON.parse(await stored(page)).items;
+  assert.deepEqual(saved.details, {metal: 'palladium', bar_type: 'hand_poured', manufacturer: 'PAMP', country: 'CH', year: 2024,
+    weight_g: 100, purity: 999.5, serial: 'X1', certification: 'assay', condition: 'unc', spot: 30, premium: 10});
+}));
+
+test('vault: each category shows its own fields', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  const shown = () => form(page).locator('#details [name]').evaluateAll(e => e.map(x => x.name));
+  const {fields} = JSON.parse(await readFile(join(REPO, 'config', 'categories.json'), 'utf8'));
+  for (const c of CATEGORIES) {
+    await form(page).getByLabel('Κατηγορία').selectOption(c.value);
+    assert.deepEqual(await shown(), c.fields.map(f => fields[f].key ?? f), c.id);
+  }
+}));
+
+test('vault: stone value by carat and median of typed comparable sales', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  await form(page).getByLabel('Κατηγορία').selectOption('Ορυκτά & πολύτιμοι λίθοι');
+  await form(page).locator('[name=carat]').fill('2.5');
+  await form(page).locator('[name=price_per_carat]').fill('400');
+  await page.getByRole('button', {name: 'Χρήση αξίας ανά καράτι ως εκτίμηση'}).click();
+  assert.equal(await form(page).locator('[name=value]').inputValue(), '1000');
+  await page.getByLabel('Τιμές ολοκληρωμένων πωλήσεων').fill('100\n300\n200,50');
+  assert.match(await page.locator('#comps-value').textContent(), /200,50/);
+  await page.getByRole('button', {name: 'Χρήση διάμεσης τιμής ως εκτίμηση'}).click();
+  assert.equal(await form(page).locator('[name=value]').inputValue(), '200.5');
+  await page.getByLabel('Τιμές ολοκληρωμένων πωλήσεων').fill('abc');
+  assert.equal(await page.locator('#comps-value').textContent(), 'Μη έγκυρη εισαγωγή');
+}));
+
+test('vault: a collection saved by the previous version is kept and can be edited', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  const old = backup([rec('a', 'Παλιό'), {...rec('w', 'Seiko'), category: 'Ρολόγια'}]);
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, old]);
+  await page.reload();
+  assert.deepEqual(await names(page), ['Παλιό', 'Seiko']);
+  assert.equal(await stored(page), old, 'opening the page does not rewrite anything');
+  await page.locator('#items article').first().getByRole('button', {name: 'Επεξεργασία'}).click();
+  await form(page).getByRole('button', {name: 'Αποθήκευση'}).click();
+  assert.deepEqual(JSON.parse(await stored(page)).items.map(i => [i.name, i.category, i.cost, i.value]),
+    [['Παλιό', 'Νομίσματα', 1, 2], ['Seiko', 'Ρολόγια', 1, 2]]);
+}));
+
+// Everything a reader or a screen reader meets, apart from the button that offers Greek.
+const greekLeft = page => page.evaluate(() => {
+  const parts = [document.title, document.body.innerText];
+  for (const e of document.querySelectorAll('option, [placeholder], [aria-label], img[alt], meta[name=description]'))
+    parts.push(e.tagName === 'OPTION' ? e.textContent : '', e.getAttribute('placeholder') ?? '', e.getAttribute('aria-label') ?? '',
+      e.getAttribute('alt') ?? '', e.getAttribute('content') ?? '');
+  return parts.join('\n').split('\n').filter(l => /[\u0370-\u03ff\u1f00-\u1fff]/.test(l) && l.trim() !== 'Ελληνικά');
+});
+
+test('English: no Greek text is left on any page, and Greek comes back', () => withPage(async page => {
+  await page.goto(site.origin + '/app/');
+  await add(page, 'Sample', {category: 'Μπάρες'});
+  await page.getByRole('button', {name: 'English'}).click();
+  for (const route of [...ROUTES, '/account/', '/admin/']) {
+    await page.goto(site.origin + route);
+    await page.waitForLoadState('networkidle');
+    assert.deepEqual(await greekLeft(page), [], route);
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en', route);
+  }
+  await page.goto(site.origin + '/app/');
+  for (const c of CATEGORIES) {
+    await page.locator('#item-form [name=category]').selectOption(c.value);
+    assert.deepEqual(await greekLeft(page), [], c.id);
+  }
+  await page.getByLabel('Import JSON').setInputFiles({name: 'b.json', mimeType: 'application/json', buffer: Buffer.from('{')});
+  await page.locator('#status', {hasText: 'Import failed'}).waitFor();
+  assert.deepEqual(await greekLeft(page), [], 'error message');
+  await page.getByRole('button', {name: 'Ελληνικά'}).click();
+  assert.equal(await page.locator('h1').textContent(), 'Η συλλογή μου');
+  assert.match(await page.locator('#items article').textContent(), /Μπάρες/);
+}));
+
+test('every page uses the same design, with language and theme buttons', () => withPage(async page => {
+  const look = () => page.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).fontFamily,
+    getComputedStyle(document.querySelector('h1')).fontFamily, document.querySelector('.brand img')?.getAttribute('src')]);
+  await page.goto(site.origin + '/');
+  const home = await look();
+  for (const route of ROUTES) {
+    await page.goto(site.origin + route);
+    assert.deepEqual(await look(), home, route);
+    assert.equal(await page.locator('.header #lang, .header #theme').count(), 2, route);
+  }
+}));
+
+test('the encyclopedia and the marketplace list every category of the registry', () => withPage(async page => {
+  for (const route of ['/knowledge/', '/marketplace/']) {
+    await page.goto(site.origin + route);
+    const text = await page.locator('main').textContent();
+    for (const c of CATEGORIES) assert.ok(text.includes(c.el), route + ' ' + c.el);
+    for (const word of ['Παλλάδιο', 'Ρόδιο', 'Αναμνηστική']) assert.ok(text.includes(word), route + ' ' + word);
+  }
 }));

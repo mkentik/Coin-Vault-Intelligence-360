@@ -206,9 +206,9 @@
 | M24-10 | Public Tools & Learn | cert lookup links | 1 | Όχι |  |
 | M24-11 | Public Tools & Learn | scam checklist | 1 | Όχι |  |
 | M24-12 | Public Tools & Learn | glossary | 1 | Μερικώς | Όροι αποτίμησης στην εγκυκλοπαίδεια |
-| M25-01 | Expansion Collectibles | banknotes schema | 6 | Όχι |  |
-| M25-02 | Expansion Collectibles | medals schema | 6 | Όχι |  |
-| M25-03 | Expansion Collectibles | stamps schema | 6 | Όχι |  |
-| M25-04 | Expansion Collectibles | watches schema | 6 | Όχι |  |
-| M25-05 | Expansion Collectibles | bullion schema | 6 | Όχι |  |
-| M25-06 | Expansion Collectibles | category adapters | 6 | Όχι |  |
+| M25-01 | Expansion Collectibles | banknotes schema | 6 | Μερικώς | Πεδία καταχώρισης στο Vault (docs/CATEGORIES.md). Χωρίς δεδομένα αγοράς |
+| M25-02 | Expansion Collectibles | medals schema | 6 | Μερικώς | Πεδία καταχώρισης στο Vault (docs/CATEGORIES.md). Χωρίς δεδομένα αγοράς |
+| M25-03 | Expansion Collectibles | stamps schema | 6 | Μερικώς | Πεδία καταχώρισης στο Vault (docs/CATEGORIES.md). Χωρίς δεδομένα αγοράς |
+| M25-04 | Expansion Collectibles | watches schema | 6 | Μερικώς | Πεδία καταχώρισης στο Vault (docs/CATEGORIES.md). Χωρίς δεδομένα αγοράς |
+| M25-05 | Expansion Collectibles | bullion schema | 6 | Μερικώς | Πεδία καταχώρισης στο Vault (docs/CATEGORIES.md). Χωρίς δεδομένα αγοράς |
+| M25-06 | Expansion Collectibles | category adapters | 6 | Μερικώς | Κοινό μητρώο κατηγοριών, υπολογισμοί με αριθμούς του χρήστη |

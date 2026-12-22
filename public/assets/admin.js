@@ -1,53 +1,57 @@
 import {configured, session, needsMfa, rpc, verifyTotp, authSettings, message} from './cloud.mjs';
-import {el, button, card, field} from './ui.mjs';
+import {el, span, button, card, field} from './ui.mjs';
+import {L, put, translate} from './i18n.mjs';
 
 const root = document.getElementById('admin');
 const status = document.getElementById('admin-status');
-const say = t => { status.textContent = t; };
+const say = t => { put(status, t); };
+const when = d => [new Date(d).toLocaleString('el-GR'), new Date(d).toLocaleString('en-GB')];
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(message(e.code ?? e.message)); if (e.code === 'not_signed_in' && !session()) await render(); } };
 const PLANS = ['', 'starter', 'collector', 'intelligence', 'dealer'];
 
 function row(u) {
   const amount = el('input', {type: 'number', min: 1, max: 1000, value: 3});
+  amount.dataset.enAriaLabel = 'Credits for ' + u.email;
   amount.setAttribute('aria-label', 'Credits για ' + u.email);
-  const plan = el('select', {}, ...PLANS.map(p => el('option', {value: p, textContent: p || 'Δωρεάν'})));
+  const plan = el('select', {}, ...PLANS.map(p => put(el('option', {value: p}), p || ['Δωρεάν', 'Free'])));
   plan.value = u.plan ?? '';
+  plan.dataset.enAriaLabel = 'Test plan for ' + u.email;
   plan.setAttribute('aria-label', 'Δοκιμαστικό πλάνο για ' + u.email);
-  plan.addEventListener('change', run(async () => { await rpc('admin_set_test_plan', {p_user: u.id, p_plan: plan.value || null}); say('Το πλάνο άλλαξε.'); await render(); }));
+  plan.addEventListener('change', run(async () => { await rpc('admin_set_test_plan', {p_user: u.id, p_plan: plan.value || null}); say(['Το πλάνο άλλαξε.', 'The plan was changed.']); await render(); }));
   return el('article', {className: 'card'}, el('h3', {textContent: u.email}),
-    el('p', {textContent: `Αντικείμενα: ${u.item_count} · Credits: ${u.credits}${u.suspended ? ' · Σε αναστολή' : ''}`}),
-    el('label', {}, 'Δοκιμαστικό πλάνο', plan),
+    span([`Αντικείμενα: ${u.item_count} · Credits: ${u.credits}${u.suspended ? ' · Σε αναστολή' : ''}`, `Items: ${u.item_count} · Credits: ${u.credits}${u.suspended ? ' · Suspended' : ''}`], 'p'),
+    el('label', {}, span(['Δοκιμαστικό πλάνο', 'Test plan']), plan),
     el('div', {className: 'actions'}, amount,
-      button('Προσθήκη credits', run(async () => {
-        await rpc('admin_grant_credits', {p_user: u.id, p_amount: Number(amount.value), p_key: crypto.randomUUID()}); say('Προστέθηκαν credits.'); await render();
+      button(['Προσθήκη credits', 'Add credits'], run(async () => {
+        await rpc('admin_grant_credits', {p_user: u.id, p_amount: Number(amount.value), p_key: crypto.randomUUID()}); say(['Προστέθηκαν credits.', 'Credits added.']); await render();
       })),
-      button(u.suspended ? 'Άρση αναστολής' : 'Αναστολή', run(async () => {
-        if (!confirm((u.suspended ? 'Άρση αναστολής για ' : 'Αναστολή για ') + u.email + ';')) return;
+      button(u.suspended ? ['Άρση αναστολής', 'Lift suspension'] : ['Αναστολή', 'Suspend'], run(async () => {
+        if (!confirm((u.suspended ? L('Άρση αναστολής για ', 'Lift the suspension of ') : L('Αναστολή για ', 'Suspend ')) + u.email + L(';', '?'))) return;
         await rpc('admin_set_suspended', {p_user: u.id, p_suspended: !u.suspended}); await render();
       }), u.suspended ? '' : 'danger')));
 }
 
 async function render() {
   const s = session();
-  if (!configured || !s) return root.replaceChildren(card('Χωρίς πρόσβαση', el('p', {textContent: 'Συνδέσου πρώτα από τη σελίδα Λογαριασμός.'})));
+  if (!configured || !s) return root.replaceChildren(card(['Χωρίς πρόσβαση', 'No access'], span(['Συνδέσου πρώτα από τη σελίδα Λογαριασμός.', 'Sign in first on the Account page.'], 'p')));
   if (needsMfa(s)) {
-    const [label, code] = field('Κωδικός 6 ψηφίων', {inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, required: true});
-    return root.replaceChildren(card('Δεύτερος παράγοντας', el('form', {onsubmit: run(async e => { e.preventDefault(); await verifyTotp(s.user.factors[0].id, code.value); await render(); })},
-      label, el('button', {type: 'submit', textContent: 'Επιβεβαίωση'}))));
+    const [label, code] = field(['Κωδικός 6 ψηφίων', '6 digit code'], {inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, required: true});
+    return root.replaceChildren(card(['Δεύτερος παράγοντας', 'Second factor'], el('form', {onsubmit: run(async e => { e.preventDefault(); await verifyTotp(s.user.factors[0].id, code.value); await render(); })},
+      label, el('button', {type: 'submit'}, span(['Επιβεβαίωση', 'Confirm'])))));
   }
   try {
     const [users, log, settings] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings()]);
     const emails = new Map(users.map(u => [u.id, u.email]));
     root.replaceChildren(
-      el('p', {className: settings.disable_signup ? 'note' : 'note danger', textContent: settings.disable_signup
-        ? 'Η δημόσια εγγραφή είναι κλειστή.' : 'ΠΡΟΣΟΧΗ: η δημόσια εγγραφή είναι ανοιχτή. Κλείσε την στο Supabase.'}),
-      el('p', {textContent: 'Εμφανίζονται μόνο αριθμοί. Τα περιεχόμενα των συλλογών δεν είναι ορατά στον διαχειριστή της εφαρμογής.'}),
+      put(el('p', {className: settings.disable_signup ? 'note' : 'note danger'}), settings.disable_signup
+        ? ['Η δημόσια εγγραφή είναι κλειστή.', 'Public sign-up is closed.'] : ['ΠΡΟΣΟΧΗ: η δημόσια εγγραφή είναι ανοιχτή. Κλείσε την στο Supabase.', 'WARNING: public sign-up is open. Close it in Supabase.']),
+      span(['Εμφανίζονται μόνο αριθμοί. Τα περιεχόμενα των συλλογών δεν είναι ορατά στον διαχειριστή της εφαρμογής.', 'Only counts are shown. The application administrator cannot see the contents of collections.'], 'p'),
       el('div', {className: 'grid'}, ...users.map(row)),
-      card('Ιστορικό ενεργειών', el('ul', {}, ...log.map(l => el('li', {textContent:
-        `${new Date(l.at).toLocaleString('el-GR')} · ${l.action} · ${emails.get(l.target_id) ?? l.target_id ?? '-'}`})))));
+      card(['Ιστορικό ενεργειών', 'Action log'], el('ul', {}, ...log.map(l => span(when(l.at).map(at => `${at} · ${l.action} · ${emails.get(l.target_id) ?? l.target_id ?? '-'}`), 'li')))));
+    translate(root); // labels of the rows built above
   } catch (e) {
     say(message(e.code ?? e.message));
-    root.replaceChildren(card('Χωρίς πρόσβαση', el('p', {textContent: 'Η σελίδα είναι μόνο για διαχειριστή με ενεργό δεύτερο παράγοντα.'})));
+    root.replaceChildren(card(['Χωρίς πρόσβαση', 'No access'], span(['Η σελίδα είναι μόνο για διαχειριστή με ενεργό δεύτερο παράγοντα.', 'This page is only for an administrator with an active second factor.'], 'p')));
   }
 }
 render();

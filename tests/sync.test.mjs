@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {diff, merge, resolve, toRow} from '../public/assets/sync.mjs';
+import {diff, merge, resolve, toRow, fromRow} from '../public/assets/sync.mjs';
+import {item} from '../public/assets/model.mjs';
 
 const it = (id, name = 'n' + id) => ({id, name, category: 'Νομίσματα', cost: 1.15, value: 2, notes: ''});
 const row = (i, version, extra = {}) => ({...toRow(i), version, deleted: false, ...extra});
@@ -65,4 +66,29 @@ test('edited here but deleted elsewhere: keeping this device recreates it', () =
   const mine = resolve(r, 'a', 'device');
   assert.deepEqual(diff(mine.items, mine.base).map(x => [x.base, x.deleted]), [[2, false]]);
   assert.deepEqual(resolve(r, 'a', 'cloud').items, []);
+});
+
+const bar = item({name: 'Bar', category: 'Μπάρες', cost: 1, value: 2, notes: '', details: {metal: 'gold', bar_type: 'cast', weight_g: 100}}, 'bar');
+
+test('category details travel to the server and back', () => {
+  assert.deepEqual(toRow(bar).details, bar.details);
+  assert.deepEqual(fromRow({...toRow(bar)}), bar);
+});
+
+test('the order of keys inside details is not a change (the database reorders them)', () => {
+  const stored = {...toRow(bar), details: {weight_g: 100, metal: 'gold', bar_type: 'cast'}, version: 3};
+  assert.deepEqual(diff([bar], {bar: stored}), []);
+  assert.equal(diff([item({...bar, details: {...bar.details, weight_g: 101}}, 'bar')], {bar: stored}).length, 1);
+});
+
+test('a row stored before details existed is not a change for an item without details', () => {
+  const old = item({name: 'x', category: 'Νομίσματα', cost: 1, value: 2, notes: ''}, 'o');
+  const {details, ...row} = toRow(old);
+  assert.deepEqual(diff([old], {o: {...row, version: 1}}), []);
+});
+
+test('a server without the details column does not erase the details on the device', () => {
+  const {details, ...row} = toRow(bar);
+  const merged = merge({sent: [bar], current: [bar], base: {}, items: [{...row, version: 1, deleted: false}], conflicts: []});
+  assert.deepEqual(merged.items, [bar]);
 });

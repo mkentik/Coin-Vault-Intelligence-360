@@ -2,11 +2,13 @@
 import {item, MAX_ITEMS} from './model.mjs';
 
 export const toRow = i => ({id: i.id, name: i.name, category: i.category,
-  cost_cents: Math.round(i.cost * 100), value_cents: Math.round(i.value * 100), notes: i.notes});
-export const fromRow = r => item({name: r.name, category: r.category, cost: r.cost_cents / 100, value: r.value_cents / 100, notes: r.notes}, r.id);
+  cost_cents: Math.round(i.cost * 100), value_cents: Math.round(i.value * 100), notes: i.notes, details: i.details ?? {}});
+export const fromRow = r => item({name: r.name, category: r.category, cost: r.cost_cents / 100, value: r.value_cents / 100, notes: r.notes, details: r.details}, r.id);
 
 const FIELDS = ['name', 'category', 'cost_cents', 'value_cents', 'notes'];
-const same = (a, b) => !!a && !!b && FIELDS.every(f => a[f] === b[f]);
+// The database returns the keys of details in its own order.
+const detailsOf = r => JSON.stringify(Object.entries(r.details ?? {}).sort(([a], [b]) => a < b ? -1 : 1));
+const same = (a, b) => !!a && !!b && FIELDS.every(f => a[f] === b[f]) && detailsOf(a) === detailsOf(b);
 const byId = list => new Map(list.map(x => [x.id, x]));
 
 export function diff(items, base) {
@@ -17,7 +19,7 @@ export function diff(items, base) {
   }
   const present = new Set(items.map(i => i.id));
   for (const [id, b] of Object.entries(base))
-    if (!present.has(id)) changes.push({id, base: b.version, deleted: true, name: '', category: '', cost_cents: 0, value_cents: 0, notes: ''});
+    if (!present.has(id)) changes.push({id, base: b.version, deleted: true, name: '', category: '', cost_cents: 0, value_cents: 0, notes: '', details: {}});
   return changes;
 }
 
@@ -36,7 +38,9 @@ export function merge({sent, current, base, items, conflicts}) {
     const editedMeanwhile = (!mine !== !was) || (mine && was && !same(toRow(mine), toRow(was)));
     if (!s.deleted) nextBase[id] = s;
     if (editedMeanwhile) continue;
-    if (s.deleted) out.delete(id); else out.set(id, fromRow(s));
+    if (s.deleted) out.delete(id);
+    // A server without the details column returns none: keep the ones this device holds.
+    else out.set(id, fromRow(s.details === undefined && mine?.category === s.category ? {...s, details: mine.details} : s));
   }
   if (out.size > MAX_ITEMS) throw new Error('item_limit');
   return {items: [...out.values()], base: nextBase, conflicts: list};

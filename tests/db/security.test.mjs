@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
 import {createUser, signIn, withMfa, rpc, rest, auth, DB_URL, PASSWORD} from '../helpers/stack.mjs';
 
 const sql = q => execFileSync('psql', [DB_URL, '-v', 'ON_ERROR_STOP=1', '-Atc', q], {encoding: 'utf8'}).trim();
@@ -238,4 +239,42 @@ test('with a second factor, the password alone opens nothing', async () => {
   await rest(passwordOnly, `profiles?id=eq.${full.id}`, {method: 'PATCH', body: {display_name: 'intruder'}});
   assert.equal((await rest(full, 'profiles?select=display_name')).data[0].display_name, '');
   assert.equal((await sync(full)).data.items.length, 1);
+});
+
+test('sync: every category in the registry is accepted, with its details', async () => {
+  const {categories, fields} = JSON.parse(readFileSync(new URL('../../config/categories.json', import.meta.url)));
+  const u = await ready('reg');
+  const rows = categories.map(c => item(c.id, {category: c.value, details: Object.fromEntries(c.fields.map(f => {
+    const d = fields[f];
+    return [d.key ?? f, d.type === 'number' ? 1 : d.type === 'select' ? d.options[0][0] : 'x'.repeat(120)];
+  }))}));
+  const r = await sync(u, rows);
+  assert.ok(r.ok, JSON.stringify(r.data));
+  assert.equal(r.data.items.length, categories.length);
+  assert.deepEqual(r.data.items.find(i => i.id === 'bars').details, rows.find(i => i.id === 'bars').details);
+  assert.deepEqual((await rpc(u, 'export_my_data')).data.vault_items.find(i => i.id === 'bars').details.metal, 'gold');
+});
+
+test('sync: a client without details keeps what is stored, and a changed category drops them', async () => {
+  const u = await ready('old');
+  await sync(u, [item('a', {details: {metal: 'silver'}})]);
+  let r = (await sync(u, [item('a', {base: 1, name: 'Renamed by old app'})])).data;
+  assert.deepEqual(r.conflicts, []);
+  assert.deepEqual(r.items[0].details, {metal: 'silver'});
+  r = (await sync(u, [item('a', {base: 2, category: 'Άλλα'})])).data;
+  assert.deepEqual(r.items[0].details, {});
+});
+
+test('sync: deleting erases details, and unsafe details are rejected', async () => {
+  const u = await ready('det');
+  for (const details of [[], 'text', 5, {a: {b: 1}}, {a: [1]}, {a: true}, {a: null}, {a: 'x'.repeat(5000)}])
+    assert.ok(!(await sync(u, [item('x', {details})])).ok, JSON.stringify(details).slice(0, 60));
+  await sync(u, [item('a', {details: {serial: 'S1'}})]);
+  const r = (await sync(u, [item('a', {base: 1, deleted: true})])).data;
+  assert.deepEqual(r.items[0].details, {});
+});
+
+test('rows written before the details column get an empty object', () => {
+  assert.equal(sql(`select column_default || '|' || is_nullable from information_schema.columns
+    where table_schema = 'public' and table_name = 'vault_items' and column_name = 'details'`), "'{}'::jsonb|NO");
 });

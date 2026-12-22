@@ -12,13 +12,13 @@ Use the earlier V3 development pack as reference, not as permission to overwrite
 | Blog | four initial original draft articles | editorial review, CMS, translations |
 | Books | Gumroad link; placeholder illustration | owner cover approval |
 | Social Community | exact Facebook, TikTok, Instagram outbound links | member opt-in and moderation |
-| Collection Vault | local CRUD/search, 8 categories | device QA and supabase integration |
+| Collection Vault | local CRUD/search, 11 categories with category fields and calculators on typed numbers (docs/CATEGORIES.md) | device QA and supabase integration |
 | Backup/restore | JSON file export/import | restore QA and cloud backup |
 | Portfolio overview | count, total cost, user estimate | historical valuation |
 | Sale calculator | manual price, fee and cost calculation | integrate real fee schedules |
 | Coin ID | planned | rights-cleared reference data |
 | Banknote ID | planned | rights-cleared reference data |
-| Stamps and other collectibles | planned | category-specific schemas |
+| Stamps and other collectibles | registration fields in the Vault; no identification or price data | category-specific identification and data sources |
 | Image recognition | planned | budget / benchmark |
 | Variant and rarity | planned | sourced reference / uncertainty |
 | Grading assistant | planned | no guarantee or certification |

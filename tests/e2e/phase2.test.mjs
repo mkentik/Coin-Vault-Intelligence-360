@@ -254,6 +254,64 @@ run('iPad: account, app and admin pages fit and every control has a name', async
   }
 });
 
+const greekLeft = page => page.evaluate(() => [document.title, document.body.innerText,
+  ...[...document.querySelectorAll('[aria-label], option')].map(e => e.getAttribute('aria-label') ?? e.textContent)]
+  .join('\n').split('\n').filter(l => /[\u0370-\u03ff\u1f00-\u1fff]/.test(l) && l.trim() !== 'Ελληνικά'));
+
+run('a bar with its details reaches a second device; a difference only in details is a visible conflict', async () => {
+  const user = await createUser('bar'), a = await device(), b = await device();
+  const bar = page => page.locator('#item-form');
+  await go(a, '/app/');
+  await bar(a).getByLabel('Κατηγορία').selectOption('Μπάρες');
+  await bar(a).locator('[name=metal]').selectOption('rhodium');
+  await bar(a).locator('[name=bar_type]').selectOption('art');
+  await bar(a).locator('[name=serial]').fill('R-1');
+  await add(a, 'Bar one');
+  await connect(a, user); await connect(b, user);
+  await go(b, '/app/');
+  await b.locator('#items article', {hasText: 'Ρόδιο'}).getByText('R-1').waitFor();
+  await go(a, '/app/');
+  await a.context().setOffline(true); await b.context().setOffline(true);
+  const serial = async (page, value) => {
+    await page.locator('#items article').getByRole('button', {name: 'Επεξεργασία'}).click();
+    await bar(page).locator('[name=serial]').fill(value);
+    await bar(page).getByRole('button', {name: 'Αποθήκευση'}).click();
+  };
+  await serial(a, 'FROM-A'); await serial(b, 'FROM-B');
+  await a.context().setOffline(false);
+  await statusHas(a, 'Ο συγχρονισμός ολοκληρώθηκε', '#cloud-status');
+  await b.context().setOffline(false);
+  await statusHas(b, 'συγκρούσεις περιμένουν', '#cloud-status');
+  await go(b, '/account/');
+  await b.getByText(/Σε αυτή τη συσκευή: .*FROM-B/).waitFor();
+  await b.getByText(/Στο cloud: .*FROM-A/).waitFor();
+  await button(b, 'English').click();
+  await b.getByText(/In the cloud: .*Rhodium.*FROM-A/).waitFor();
+  assert.deepEqual(await greekLeft(b), [], 'account page with a conflict');
+  await button(b, 'Keep the device copy').click();
+  await b.getByRole('status').filter({hasText: 'Sync complete'}).first().waitFor();
+  const [item] = (await rpc(await signIn(user.email), 'export_my_data')).data.vault_items;
+  assert.deepEqual(item.details, {metal: 'rhodium', serial: 'FROM-B', bar_type: 'art'});
+});
+
+run('signed in, the account and admin pages have no Greek left in English', async () => {
+  const boss = await createUser('boss-en'), page = await device();
+  sql(`insert into public.user_roles(user_id, role) values ('${boss.id}', 'admin')`);
+  await login(page, boss);
+  await button(page, 'English').click();
+  await button(page, 'Start the Discovery Pass (7 days, 3 credits)').click();
+  await page.getByText('Credits: 3.').waitFor();
+  assert.deepEqual(await greekLeft(page), [], 'account');
+  await button(page, 'Turn on the second factor').click();
+  const secret = (await page.getByText('Key: ').textContent()).replace('Key: ', '');
+  await page.getByLabel('6 digit code').fill(totp(secret));
+  await button(page, 'Confirm').click();
+  await page.getByText('The second factor (a code from an app) is active.').waitFor();
+  await go(page, '/admin/');
+  await page.getByText('Public sign-up is closed.').waitFor();
+  assert.deepEqual(await greekLeft(page), [], 'admin');
+});
+
 run('no secret key is present in any published file', async () => {
   for (const root of [join(dir, 'public'), join(REPO, 'public')])
     for (const f of await readdir(root, {recursive: true, withFileTypes: true})) {
