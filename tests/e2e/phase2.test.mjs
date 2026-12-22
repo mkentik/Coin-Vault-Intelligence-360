@@ -9,7 +9,7 @@ import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join, extname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {API, PUBLISHABLE, PASSWORD, DB_URL, createUser, signIn, rpc, totp} from '../helpers/stack.mjs';
+import {API, PUBLISHABLE, PASSWORD, DB_URL, createUser, signIn, rpc, totp, auth, withMfa} from '../helpers/stack.mjs';
 
 const {chromium, devices} = createRequire(import.meta.url)('playwright');
 const REPO = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -261,4 +261,23 @@ run('no secret key is present in any published file', async () => {
       const text = await readFile(join(f.parentPath, f.name), 'latin1');
       assert.ok(!/sb_secret_[A-Za-z0-9_]{8}|service_role"|eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZS/.test(text), f.name);
     }
+});
+
+run('a session ended by a second factor elsewhere returns to the sign-in form', async () => {
+  const user = await withMfa(await createUser('mfa-two-devices'));
+  const page = await device();
+  await login(page, user);                       // this device has only the password so far
+  await page.getByLabel('Κωδικός 6 ψηφίων').waitFor();
+  // Another device signs in and passes the second factor. Auth then ends the password-only sessions.
+  const other = await signIn(user.email);
+  const factor = (await auth('user', {token: other.token})).data.factors[0].id;
+  const challenge = await auth(`factors/${factor}/challenge`, {method: 'POST', token: other.token});
+  const verified = await auth(`factors/${factor}/verify`, {method: 'POST', token: other.token,
+    body: {challenge_id: challenge.data.id, code: totp(user.secret)}});
+  assert.equal(verified.status, 200);
+
+  await page.getByLabel('Κωδικός 6 ψηφίων').fill(totp(user.secret));
+  await button(page, 'Επιβεβαίωση').click();
+  await statusHas(page, 'Η σύνδεση έληξε. Συνδέσου ξανά.');
+  await button(page, 'Σύνδεση').waitFor();
 });

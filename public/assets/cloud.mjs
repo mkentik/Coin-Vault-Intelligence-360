@@ -32,6 +32,11 @@ async function request(path, {method = 'GET', body, token} = {}) {
   } catch { throw new CloudError('offline', 0); }
   const text = await r.text();
   let data = null; try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  // Auth ended this session on the server (for example, a second factor was verified on another device).
+  if (token && data?.error_code === 'session_not_found') {
+    if (session()?.access_token === token) localStorage.removeItem(AUTH);
+    throw new CloudError('not_signed_in', 401);
+  }
   if (!r.ok) throw new CloudError(data?.message || data?.error_code || data?.msg || String(r.status), r.status);
   return data;
 }

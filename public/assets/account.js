@@ -7,7 +7,8 @@ import {el, button, card, field, download} from './ui.mjs';
 const root = document.getElementById('account');
 const status = document.getElementById('account-status');
 const say = t => { status.textContent = t; };
-const fail = e => say(message(e.code ?? e.message));
+// A session that ended leaves no usable form on screen: draw the sign-in form again.
+const fail = e => { say(message(e.code ?? e.message)); if (e.code === 'not_signed_in' && !session() && root.querySelector('button')?.textContent === 'Αποσύνδεση') render(); };
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { fail(e); } };
 const euro = c => new Intl.NumberFormat('el-GR', {style: 'currency', currency: 'EUR'}).format(c / 100);
 const exportLocal = () => download('coinvault-backup.json', encode(localItems()));

@@ -4,7 +4,7 @@ import {el, button, card, field} from './ui.mjs';
 const root = document.getElementById('admin');
 const status = document.getElementById('admin-status');
 const say = t => { status.textContent = t; };
-const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(message(e.code ?? e.message)); } };
+const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(message(e.code ?? e.message)); if (e.code === 'not_signed_in' && !session()) await render(); } };
 const PLANS = ['', 'starter', 'collector', 'intelligence', 'dealer'];
 
 function row(u) {
