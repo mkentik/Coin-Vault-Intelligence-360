@@ -1,3 +1,4 @@
+import struct, zlib
 import json,re,unittest, threading
 from functools import partial
 from html.parser import HTMLParser
@@ -28,7 +29,7 @@ class Site(unittest.TestCase):
             self.assertIn(url,all_links)
     def test_precache(self):
         m=re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text())
-        paths=json.loads(m.group(1));self.assertEqual(len(paths),56)
+        paths=json.loads(m.group(1));self.assertEqual(len(paths),60)
         class Quiet(SimpleHTTPRequestHandler):
             def log_message(self,*args):pass
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))
@@ -37,6 +38,34 @@ class Site(unittest.TestCase):
             for path in paths:
                 with urlopen(f'http://127.0.0.1:{server.server_port}{path}',timeout=3) as r:self.assertEqual(r.status,200,path)
         finally:server.shutdown();server.server_close();thread.join()
+    def test_brand_icons(self):
+        def png(path):
+            data=(ROOT/path.lstrip('/')).read_bytes()
+            self.assertEqual(data[:8],b'\x89PNG\r\n\x1a\n',path)
+            raw=b'';i=8
+            while i<len(data):
+                n=struct.unpack('>I',data[i:i+4])[0]
+                if data[i+4:i+8]==b'IDAT':raw+=data[i+8:i+8+n]
+                i+=12+n
+            # the first pixel of the first row is stored unfiltered, whatever the filter type
+            return struct.unpack('>II',data[16:24]),tuple(zlib.decompress(raw)[1:4])
+        burgundy=(0x4d,0x1a,0x2c)
+        icons=json.loads((ROOT/'manifest.webmanifest').read_text())['icons']
+        self.assertEqual(sorted((i['sizes'],i['purpose']) for i in icons),[('192x192','any'),('192x192','maskable'),('512x512','any'),('512x512','maskable')])
+        files=json.loads(re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text()).group(1))
+        for i in icons:
+            size=int(i['sizes'].split('x')[0])
+            self.assertEqual(png(i['src']),((size,size),burgundy),i['src'])
+            self.assertIn(i['src'],files)
+        self.assertEqual(png('/assets/icons/apple-touch-icon.png'),((180,180),burgundy))
+        self.assertEqual((ROOT/'favicon.ico').read_bytes()[:4],b'\x00\x00\x01\x00')
+        for page in ROOT.rglob('index.html'):
+            html=page.read_text()
+            self.assertIn('rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png"',html,str(page))
+            self.assertIn('rel="icon" href="/favicon.ico"',html,str(page))
+            self.assertIn('rel="icon" type="image/svg+xml" href="/assets/home/logo.svg"',html,str(page))
+        for path in ['/favicon.ico','/assets/icons/apple-touch-icon.png','/assets/home/logo.svg']:self.assertIn(path,files)
+        self.assertFalse((ROOT/'assets/icon-192.png').exists(),'old green icon still published')
     def test_manifest(self):
         m=json.loads((ROOT/'manifest.webmanifest').read_text())
         self.assertEqual(m['start_url'],'/app/')
