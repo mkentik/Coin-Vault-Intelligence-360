@@ -6,6 +6,9 @@ import hashlib
 import base64
 import os
 import re
+import sys
+sys.dont_write_bytecode=True
+import home
 ROOT=Path(__file__).resolve().parents[1]
 OUT=Path(os.environ.get('COINVAULT_OUT') or ROOT/'public')
 OUT.mkdir(exist_ok=True)
@@ -75,16 +78,18 @@ def page(path,title,description,body,js='',noindex=False):
     target=OUT/path.strip('/')/'index.html' if path!='/' else OUT/'index.html'
     target.parent.mkdir(parents=True,exist_ok=True)
     links=''.join('<a href="'+u+'"'+(' aria-current="page"' if path==u else '')+'>'+escape(t)+'</a>' for u,t in NAV)
+    home_css='<link rel="stylesheet" href="/assets/home/home.css">' if path=='/' else ''
+    mark='<img src="/assets/home/logo.svg" alt="">' if path=='/' else '<span class="brand-mark">C</span>'
     html=f"""<!doctype html>
-<html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="{escape(description,quote=True)}"><meta name="theme-color" content="#153a2c"><meta name="robots" content="{'noindex,nofollow' if noindex else 'noindex,follow'}"><title>{escape(title)} | CoinVault Intelligence</title><link rel="icon" href="/assets/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="stylesheet" href="/assets/style.css"></head>
-<body><a class="skip" href="#main">Μετάβαση στο περιεχόμενο</a><header class="header"><div class="frame"><div class="top"><a href="/" class="brand"><span class="brand-mark">C</span><span>CoinVault<small>INTELLIGENCE</small></span></a><a href="/app/" class="button primary">Άνοιγμα εφαρμογής →</a></div><nav aria-label="Κύρια πλοήγηση">{links}</nav></div></header>
-<main id="main" class="frame">{body}</main>
+<html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="{escape(description,quote=True)}"><meta name="theme-color" content="#153a2c"><meta name="robots" content="{'noindex,nofollow' if noindex else 'noindex,follow'}"><title>{escape(title)} | CoinVault Intelligence</title><link rel="icon" href="/assets/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="stylesheet" href="/assets/style.css">{home_css}</head>
+<body{' class="home"' if path=='/' else ''}><a class="skip" href="#main">Μετάβαση στο περιεχόμενο</a><header class="header"><div class="frame"><div class="top"><a href="/" class="brand">{mark}<span>CoinVault<small>INTELLIGENCE</small></span></a><a href="/app/" class="button primary">Άνοιγμα εφαρμογής →</a></div><nav aria-label="Κύρια πλοήγηση">{links}</nav></div></header>
+<main id="main" class="{'' if path=='/' else 'frame'}">{body}</main>
 <footer class="frame footer"><div><strong>CoinVault Intelligence · Alpha</strong><p>Captain Collector · δωρεάν εκπαιδευτικό περιεχόμενο.</p><p>{'Δοκιμαστική' if CLOUD else 'Τοπική δοκιμαστική'} εφαρμογή, χωρίς πραγματικές συνδρομές ή συναλλαγές.</p></div><div><a href="/privacy/">Ιδιωτικότητα & περιορισμοί</a><br><a href="/community/">Επίσημα κοινωνικά κανάλια</a></div></footer><script type="module" src="/assets/site.js"></script>{js}</body></html>"""
     target.write_text(html,encoding='utf-8')
 def intro(title,desc):
     return '<div class="intro"><span class="kicker">CoinVault Intelligence</span><h1>'+escape(title)+'</h1><p>'+escape(desc)+'</p></div>'
-hero='<section class="hero"><div><span class="kicker">COINVAULT INTELLIGENCE</span><h1>Κάθε συλλογή.<br>Μία ιστορία.</h1><p>Οργάνωσε τα συλλεκτικά σου, γνώρισε την ιστορία τους και πάρε πιο τεκμηριωμένες αποφάσεις.</p><div class="actions">'+link('/app/','Δοκίμασε το δωρεάν Vault',True)+link('/knowledge/','Εξερεύνησε τη γνώση')+'</div><small>Alpha · τοπική αποθήκευση, χωρίς λογαριασμό ή χρέωση</small></div><div class="hero-art" aria-label="Στιλιζαρισμένη απεικόνιση νομισμάτων"><div class="medal gold">Α</div><div class="medal silver">VI</div></div></section>'
-page('/','Η αρχική σελίδα','Συλλεκτισμός, εγκυκλοπαίδεια, blog και ψηφιακό vault.',hero+section('Ο κόσμος του συλλεκτισμού','Ξεκίνα με όσα είναι διαθέσιμα τώρα.',grid([card('Collection Vault','Καταγραφή αντικειμένων, κόστους και ενδεικτικής αξίας.',link('/app/','Άνοιγμα Vault'),'◈'),card('Εγκυκλοπαίδεια','Ελεύθερη γνώση και βασικοί όροι.',link('/knowledge/','Εξερεύνηση'),'Α'),card('Marketplace','Προγραμματισμένη λειτουργία· χωρίς αγοραπωλησίες στην alpha.',link('/marketplace/','Σχέδιο αγοράς'),'◇')]))+section('Βιβλία Captain Collector','Ο δικός σου οδηγός για τις χρυσές λίρες.',book())+section('CoinVault Journal','Πρωτότυποι εισαγωγικοί οδηγοί.',grid([article_card(a) for a in ARTICLES[:3]]))+section('Συνδέσου με την κοινότητα','Τα επίσημα κανάλια Captain Collector.',socials()))
+page('/','Η αρχική σελίδα','Συλλεκτισμός, εγκυκλοπαίδεια, blog και ψηφιακό vault.',home.body(CLOUD,PLANS,BOOK,link,grid,[article_card(a) for a in ARTICLES[:3]],socials()),
+     js='<script type="module" src="/assets/home/home.js"></script>')
 page('/knowledge/','Εγκυκλοπαίδεια','Δωρεάν συλλεκτική γνώση.',intro('CoinVault Encyclopedia','Βασικές έννοιες συλλεκτισμού. Αρχική έκδοση, όχι πλήρης επιστημονικός κατάλογος.')+'<label for="knowledge-search">Αναζήτηση στις ενότητες</label><input id="knowledge-search" type="search" placeholder="π.χ. grading, νομίσματα"><div class="grid" id="knowledge-grid">'+''.join('<article class="card" data-knowledge><h2>'+escape(t)+'</h2><p>'+escape(d)+'</p></article>' for _,t,d in KNOWLEDGE)+'</div>'+section('Σχετικός οδηγός','Το βιβλίο του Captain Collector.',book()))
 page('/blog/','CoinVault Journal','Πρωτότυποι οδηγοί και συλλεκτικές ιστορίες.',intro('CoinVault Journal','Οδηγοί, γνώση και ιστορίες συλλεκτών.')+grid([article_card(a) for a in ARTICLES])+section('Βιβλίο','Προτεινόμενος οδηγός.',book()))
 for slug,title,desc,sections in ARTICLES:
@@ -112,6 +117,7 @@ manifest={"name":"CoinVault Intelligence Alpha","short_name":"CoinVault","start_
 pages=sorted('/'+str(p.relative_to(OUT)).replace('index.html','') for p in OUT.rglob('index.html'))
 # Precache only our public routes and necessary assets; no user data or third-party requests.
 required=pages+['/assets/style.css','/assets/site.js','/assets/vault.js','/assets/model.mjs','/assets/config.mjs','/assets/cloud.mjs','/assets/sync.mjs','/assets/ui.mjs','/assets/autosync.js','/assets/account.js','/assets/admin.js','/assets/icon-192.png','/assets/icon-512.png','/manifest.webmanifest']
+required+=sorted('/assets/home/'+p.name for p in (OUT/'assets'/'home').iterdir() if p.suffix!='.txt')
 sw="""const CACHE='coinvault-alpha-__REV__';
 const FILES=__FILES__;
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));

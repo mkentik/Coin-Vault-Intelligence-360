@@ -14,7 +14,7 @@ import {API, PUBLISHABLE, PASSWORD, DB_URL, createUser, signIn, rpc, totp, auth,
 const {chromium, devices} = createRequire(import.meta.url)('playwright');
 const REPO = resolve(fileURLToPath(import.meta.url), '../../..');
 const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
-  '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain'};
+  '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain'};
 const sql = q => execFileSync('psql', [DB_URL, '-v', 'ON_ERROR_STOP=1', '-Atc', q], {encoding: 'utf8'}).trim();
 
 let browser, server, origin, dir;

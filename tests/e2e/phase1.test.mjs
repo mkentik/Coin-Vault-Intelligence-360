@@ -14,7 +14,7 @@ const {chromium, devices} = createRequire(import.meta.url)('playwright');
 const REPO = resolve(fileURLToPath(import.meta.url), '../../..');
 const PUBLIC = join(REPO, 'public');
 const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript',
-  '.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json','.txt':'text/plain'};
+  '.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2','.webmanifest':'application/manifest+json','.txt':'text/plain'};
 
 // Static server that applies public/_headers, so the CSP is exercised too.
 async function serve(root, port = 0) {
@@ -267,9 +267,9 @@ test('offline install, offline use, then update', async () => {
       assert.equal(await page.locator('#count').textContent(), '2');
 
       const oldCache = await page.evaluate(() => caches.keys());
-      const build = join(dir, 'scripts', 'build.py');
-      await writeFile(build, (await readFile(build, 'utf8')).replace('Κάθε συλλογή.', 'ΝΕΑ ΕΚΔΟΣΗ.'));
-      execFileSync('python3', [build]);
+      const build = join(dir, 'scripts', 'home.py');
+      await writeFile(build, (await readFile(build, 'utf8')).replace('Κάθε αντικείμενο της', 'ΝΕΑ ΕΚΔΟΣΗ της'));
+      execFileSync('python3', [join(dir, 'scripts', 'build.py')]);
       server = await serve(join(dir, 'public'), port);
       await page.goto(server.origin + '/app/');
       await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
@@ -288,3 +288,32 @@ test('offline install, offline use, then update', async () => {
     }, {serviceWorkers: 'allow'});
   } finally { await server.close(); await rm(dir, {recursive: true, force: true}); }
 });
+
+test('home: the display case switches items and every image loads', () => withPage(async page => {
+  await page.goto(site.origin + '/');
+  assert.equal(await page.locator('h1').textContent(), 'Κάθε αντικείμενο της συλλογής σου, σε μία θέση');
+  assert.equal(await page.locator('.slot').count(), 6);
+  await page.getByRole('button', {name: 'Συλλεκτική κάρτα'}).click();
+  assert.equal(await page.locator('#cn').textContent(), 'Συλλεκτική κάρτα');
+  assert.match(await page.locator('#cp').getAttribute('src'), /card\.svg$/);
+  const broken = await page.locator('img').evaluateAll(async imgs => {
+    const bad = [];
+    for (const i of imgs) { try { await i.decode(); } catch { bad.push(i.getAttribute('src')); } }
+    return bad;
+  });
+  assert.deepEqual(broken, []);
+  assert.equal(await page.getByRole('link', {name: 'Διάβασε τον οδηγό'}).count(), 3, 'journal articles stay');
+}));
+
+test('home: language and theme are switched and remembered', () => withPage(async page => {
+  await page.goto(site.origin + '/');
+  await page.getByRole('button', {name: 'English'}).click();
+  await page.getByRole('button', {name: 'Dark theme'}).click();
+  await page.reload();
+  assert.equal(await page.locator('h1').textContent(), 'Every piece of your collection, in one place');
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await page.getByRole('button', {name: 'Ελληνικά'}).click();
+  assert.equal(await page.locator('h1').textContent(), 'Κάθε αντικείμενο της συλλογής σου, σε μία θέση');
+  await page.goto(site.origin + '/knowledge/');
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark', 'theme applies to the whole site');
+}));
