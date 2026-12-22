@@ -1,0 +1,57 @@
+# V6.0 scope, release gates and profit-first strategy
+
+## Reference and scope
+Use the existing research deliverable (12 competitors: Numista, Colnect, CoinSnap, Coinoscope, MA-Shops, VCoins, Catawiki, Delcampe, eBay, Collectr, WorthPoint, Coingram):
+[CoinVault_V6_Competitive_Intelligence_2026-12-22.md](https://chatgpt.com/library?file_id=libfile_57c171f8fc2881919e13b66062c2b6a3&account_id=personal).
+Use the earlier V3 development pack as reference, not as permission to overwrite the previous app. The following is a starter implementation map, not a claim that the full earlier specification has been implemented or that these features are globally unique.
+
+| Module | Alpha status | Gate |
+|---|---|---|
+| Public website | 13 static pages | public release review |
+| Encyclopedia | initial six topic summaries and search | expert-reviewed catalog, sources |
+| Blog | four initial original draft articles | editorial review, CMS, translations |
+| Books | Gumroad link; placeholder illustration | owner cover approval |
+| Social Community | exact Facebook, TikTok, Instagram outbound links | member opt-in and moderation |
+| Collection Vault | local CRUD/search, 8 categories | device QA and supabase integration |
+| Backup/restore | JSON file export/import | restore QA and cloud backup |
+| Portfolio overview | count, total cost, user estimate | historical valuation |
+| Sale calculator | manual price, fee and cost calculation | integrate real fee schedules |
+| Coin ID | planned | rights-cleared reference data |
+| Banknote ID | planned | rights-cleared reference data |
+| Stamps and other collectibles | planned | category-specific schemas |
+| Image recognition | planned | budget / benchmark |
+| Variant and rarity | planned | sourced reference / uncertainty |
+| Grading assistant | planned | no guarantee or certification |
+| Authenticity/provenance | planned | expert review; proof limitations |
+| Valuation intelligence | planned | comparable sold data + source licenses |
+| Price watch and trends | planned | licensed dated series |
+| Marketplace | informational page only | verified sellers, moderation, legal |
+| Offers/messages | planned | abuse prevention, privacy |
+| Trust Passport | planned | identity vs proof-of-possession vs expert authentication |
+| Subscription/credits | proposal only | ledger and payment tests |
+| Profit Protection Engine | planned; external spend disabled | concurrency and caps |
+| Admin & moderation | planned | separate role enforcement, audit |
+| Referrals/regional pricing | planned | fraud, cost and legal |
+| Native app distribution | planned | Android then iOS |
+
+## Price proposal for review
+| Plan | Monthly | Annual (proposed) | Monthly credits (proposed) |
+|---|---:|---:|---:|
+| Starter | €2.99 | €29.99 | 15 |
+| Collector | €4.99 | €49.99 | 35 |
+| Intelligence | €8.99 | €89.99 | 80 |
+| Dealer | €19.99 | €199.99 | 180 |
+
+The latest explicit numeric price specification is used. Annual plans have monthly credit release (not annual lump-sum), no automatic extra charges, no real billing in Alpha. Discovery Pass: 7 days, 3 credits, total external AI cost target at most €0.03 only after funded budget is available. If no funded budget, demo/cached lawful results only, clearly labeled. No card or auto-conversion during alpha. Pricing, VAT, credit rollover and refunds subject to legal and margin validation before launch.
+
+## Economics and safety
+Contribution = amount collected less consumption tax payable, payment fees, actual metered AI/data/hosting/storage cost, variable support/fraud/refund reserve, referral expense and other variable costs. Net business profit also deducts fixed operating, accounting, compliance, insurance, development and applicable income-tax costs. Positive first subscriber contribution cannot guarantee positive total business result. No promise of zero legal fixed costs.
+- No external billable call enabled; initial actual AI budget is €0.
+- Target trial max is not a vendor guarantee. Require stress test with concurrency, abuse and provider rate updates. Example trial acquisition costs must include trials that never convert: at 5% conversion and €0.03 per completed trial, AI trial allocation alone is €0.60 per converted subscriber. This is hypothetical, not a forecast.
+- Authoritative all-in budget ledger with atomic reserve/settle, idempotency, cost ceiling per request, user/day/month and global caps, audit logs, fail closed and switch. Credits are a usage entitlement, not an unrestricted promise of expensive processing.
+- Prefer deterministic client computation, lawful cache, catalog lookup and no-cost education before AI. Separate user-private data from shared cached reference.
+- Avoid copying proprietary data; source registry records license, attribution, retention, rights and allowed usage. No uncontrolled scraping.
+- Trust is layered. A verified identity does not prove a coin is genuine, and a seller verification cannot eliminate fraud. Do not publish raw ID scans. No actual payments until payment-provider onboarding and applicable regulations reviewed.
+- For release, complete GDPR privacy / DPA / retention / deletion / processor inventory, security testing, marketplace duties, moderation, consumer terms, tax and disclosure review.
+- Use organic search after editorial & publication review, social show-and-tell, book link and original educational content. Do not promise traffic or conversion. Track opt-in referrals and actual acquisition economics before offering rewards. No automatic posting on third-party accounts.
+- Free tiers are usage-limited services, not a guarantee of lifetime free availability, a waiver of commercial terms, or a final legal review. See README for official sources and verify current applicable terms before deployment.

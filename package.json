@@ -1,0 +1,1 @@
+{"name":"coinvault-intelligence-v6-alpha","version":"6.0.0-alpha.1","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.mjs","build":"python3 scripts/build.py"}}

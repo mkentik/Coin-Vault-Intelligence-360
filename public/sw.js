@@ -1,0 +1,5 @@
+const CACHE='coinvault-alpha-6f26ef30efab3bec';
+const FILES=["/", "/app/", "/blog/", "/blog/first-collection/", "/blog/safe-trading/", "/blog/show-and-tell/", "/blog/valuation/", "/books/", "/community/", "/knowledge/", "/marketplace/", "/pricing/", "/privacy/", "/assets/style.css", "/assets/site.js", "/assets/vault.js", "/assets/model.mjs", "/assets/icon-192.png", "/assets/icon-512.png", "/manifest.webmanifest"];
+self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('coinvault-alpha-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',event=>{const u=new URL(event.request.url);if(event.request.method!=='GET'||u.origin!==self.location.origin||!FILES.includes(u.pathname))return;event.respondWith(fetch(event.request).catch(()=>caches.match(u.pathname).then(r=>r||new Response('Offline',{status:503}))));});

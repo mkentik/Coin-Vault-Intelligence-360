@@ -1,0 +1,41 @@
+# CoinVault Intelligence V6.0 – Claude Code development instructions
+
+## Mission
+Build an original Greek-first, multilingual-ready collector platform: public website, knowledge, editorial content, the Captain Collector community, local/cloud vault, evidence-based valuation, verified marketplace and paid AI tools. Browser/PWA first; Android second; Apple/iOS native last. Preserve the existing repository. The approved price direction is €2.99 / €4.99 / €8.99 / €19.99 monthly. The proposed annual prices and entitlement limits are in docs/V6-SCOPE-AND-GATES.md; not contractual until verified and approved.
+
+## Operating rules
+- Begin by inspecting README, files, git status, branches, existing architecture, schema, tests, and current functionality. Keep existing working features. Work on a separate branch; never force-push, discard changes, delete customer data or overwrite prior implementations.
+- Do not use any paid infrastructure, purchase domain, enable card charges, commit secrets or launch a public production marketplace without the owner's explicit approval.
+- Do not present mock data as authentic, identity-verified or live. Do not copy competitors' interfaces, scrape or redistribute proprietary images/descriptions/price data without authorization.
+- User input and source records are untrusted. Validate server-side, deny by default, protect from XSS, CSRF, auth bypass, IDOR, abuse and unsafe uploads. Keep the service role/API secrets on the server only.
+- Follow scope/gates document. Do not report a module as implemented before its acceptance tests pass. No automatic provider upgrades, and never permit chargeable calls if an authoritative budget cannot be reserved.
+- Each phase: inspect, propose changes, implement, run targeted and regression tests, review errors, record limitations, state costs, provide release notes and stop for review. Avoid premature rewrites and unnecessary dependencies. Use UTC for server event timestamps, ISO currency amounts and integer minor units for financial ledgers.
+
+## Phase 0 – baseline existing repository
+Identify whether there is an existing CoinVault application. Map this starter's compatible pieces, keep its existing features and save a recovery point. If it is a separate blank repository, install this starter as-is. Report discrepancies with the V6 research and earlier V3 specifications. Never invent the previously agreed feature list; ask for the reports if unavailable.
+
+## Phase 1 – static web, local Vault and iPad preview
+Build and test this package. Verify each navigation link, exact external URL, accessible controls, data entry/edit/delete/filter/export/import, corrupted backup rejection, offline installation/update and data persistence on iPad Safari; check Chrome Android and desktop. No remote AI/API requests; no credentials; no real payments. Do not publish without approval. Use Cloudflare static assets if requested and confirmed. Ask owner for authentic book cover, article author review, brand assets and actual existing repo details only if necessary. Stop after acceptance.
+
+## Phase 2 – authentication, account and RLS (locked until approval)
+Supabase staging project, least-privilege RLS on every user table, policies for owner/admin separation, private storage, tested signed URLs, data export/erasure and account lifecycle. Build a robust migration and rollback. Auth email delivery requires separate feasibility, quota and cost validation. Do not claim zero cost forever. Do not send marketing email without valid consent.
+
+## Phase 3 – Profit Protection Engine (no live AI before tests)
+Atomically reserve EUR micro-units for projected worst-case charge in a server-side transaction; reserve also per-user and global caps. Include retries, token/output/image unit ceilings, currency buffer, tax/provider overhead where applicable. Use idempotent request IDs, ledger settlement, fail-closed routing, reconciliation and emergency kill switch. Maintain immutable credit/spend ledger and audit access. Default global externally billed AI allowance zero. Demo/static/cached lawful answers first, cheaper validated route second, premium opt-in only after cost ceiling and entitlement allow it. Trial credits 3, 7 days, max external AI cost target €0.03 total. Cap actual provider affordability; prevent parallel calls and trial abuse. Simulate all providers and race conditions before enabling live charges.
+
+## Phase 4 – catalog and valuation
+Implement source registry, rights/licensing, provenance, source URLs, dates, currency conversions, comparable condition/grade, fees, asking/sold separation, confidence and missing-data behavior. No generic hallucinated market prices. Build lawful user-entered comparable workflow first. Recognition suggestions never imply authenticity and grading is not certification.
+
+## Phase 5 – marketplace, identity and messaging
+Staged private sandbox; independent identity, proof-of-possession and professional authentication states. Public seller status and sale receipts redact personal data. Moderation/report/block, offers, message privacy, rate limits, verified-sale history, dispute handling and notifications with consent. Use a regulated payment provider for real transactions and verified onboarding as appropriate, not an internally held escrow balance. Check applicable VAT, consumer law, GDPR, marketplace obligations, prohibited items, export and cultural-property restrictions. Perform security and fraud review and cost validation before accepting real sellers/purchases.
+
+## Phase 6 – commercial access, growth and native apps
+Validate contribution margin per plan incl. annual discounts, refunds, abuse, taxes, support and paid providers. Registration/referral/regional pricing only with fraud controls and opt-in. First subscriber contribution margin is not business-wide net profit. Owner approves public commercial launch, pricing and service commitments. Then package Android from stable PWA/back end, Apple last after distribution costs and payment rules reviewed.
+
+## Test commands
+```bash
+python3 scripts/build.py
+npm test
+python3 -m unittest discover -s tests -p 'test_*.py'
+```
+Report automated and manual tests separately; do not mark untested devices or real deployments as pass.
