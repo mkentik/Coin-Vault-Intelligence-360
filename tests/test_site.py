@@ -66,6 +66,11 @@ class Site(unittest.TestCase):
             self.assertIn('rel="icon" type="image/svg+xml" href="/assets/home/logo.svg"',html,str(page))
         for path in ['/favicon.ico','/assets/icons/apple-touch-icon.png','/assets/home/logo.svg']:self.assertIn(path,files)
         self.assertFalse((ROOT/'assets/icon-192.png').exists(),'old green icon still published')
+    def test_wrangler_previews(self):
+        # Workers Builds runs `wrangler preview` for non-production branches; it fails without this block.
+        text=(ROOT.parent/'wrangler.jsonc').read_text()
+        config=json.loads('\n'.join(l for l in text.splitlines() if not l.lstrip().startswith('//')))
+        self.assertEqual(config.get('previews'),{})
     def test_manifest(self):
         m=json.loads((ROOT/'manifest.webmanifest').read_text())
         self.assertEqual(m['start_url'],'/app/')

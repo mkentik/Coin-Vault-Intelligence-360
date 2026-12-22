@@ -2,5 +2,7 @@
 {
   "name": "coin-vault-intelligence-360",
   "compatibility_date": "2026-12-22",
-  "assets": { "directory": "./public" }
+  "assets": { "directory": "./public" },
+  // Used only by `wrangler preview` (non-production branch builds). Empty: previews get no bindings.
+  "previews": {}
 }
