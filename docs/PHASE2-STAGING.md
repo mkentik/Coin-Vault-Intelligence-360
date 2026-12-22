@@ -3,14 +3,16 @@
 Staging σημαίνει δοκιμαστικό αντίγραφο, χωριστό από τη ζωντανή σελίδα. Δεν ενεργοποιείς πληρωμένο πλάνο.
 Δεν έχω δει τις τρέχουσες οθόνες των δύο υπηρεσιών. Αν ένα όνομα κουμπιού διαφέρει, στείλε μου στιγμιότυπο.
 
-## Βήμα 1. Ένα Supabase Free project (απόφαση δική σου)
-Το Free επιτρέπει 2 ενεργά projects. Στις 22/12/2026 ο οργανισμός έχει 2 ενεργά (`pantry-guard`, `building360-staging`)
-και ένα σε παύση (`Coins Vault Pro`). Πρέπει να κάνεις παύση σε ένα ενεργό και μετά να δημιουργηθεί νέο project
-`coinvault-staging`, περιοχή EU. Μην επαναχρησιμοποιήσεις το `Coins Vault Pro` πριν ελέγξουμε αν έχει δεδομένα.
+## Βήμα 1. Supabase project (έγινε στις 22/12/2026)
+- Παύση του `pantry-guard`, με την έγκρισή σου. Το επαναφέρεις από το dashboard με **Resume project**, μέσα σε 90 ημέρες.
+  Πρώτα πρέπει να υπάρχει ελεύθερη θέση (2 ενεργά projects).
+- Νέο project `coinvault-staging` (ref `mdotrjzkwtefzlfmkcgm`, Φρανκφούρτη), πλάνο Free.
+- Εφαρμόστηκαν τα δύο αρχεία του `supabase/migrations/`. Συναρτήσεις, στήλες, περιορισμοί, πολιτικές και δικαιώματα
+  ταυτίζονται με την τοπική βάση που πέρασε τους ελέγχους.
+- Το `config/supabase.public.json` έχει τη διεύθυνση και το publishable key.
+- Το `Coins Vault Pro` δεν άλλαξε.
 
-Το project το δημιουργώ και εγώ μέσω του συνδέσμου Supabase, αν το εγκρίνεις. Μετά εφαρμόζω τα δύο αρχεία
-του `supabase/migrations/` και γράφω τη διεύθυνση και το publishable key στο `config/supabase.public.json`.
-Το publishable key είναι δημόσιο από σχεδιασμό. Το secret key και το service_role key δεν μπαίνουν πουθενά.
+**Η δημόσια εγγραφή είναι ανοιχτή από προεπιλογή σε νέο project. Κλείσε την (Βήμα 2) πριν κάνεις το Βήμα 3.**
 
 ## Βήμα 2. Ρυθμίσεις στο Supabase Dashboard (μόνο εσύ)
 1. **Authentication → Sign In / Providers**: κλείσε το **Allow new users to sign up**. Άφησε κλειστά τα anonymous sign-ins.
