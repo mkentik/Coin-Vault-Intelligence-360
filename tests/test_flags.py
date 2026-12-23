@@ -35,7 +35,7 @@ class Flags(unittest.TestCase):
     def test_bad_values_are_refused(self):
         for bad in ({'ai':'true'},{'market':1},{'turnstileSiteKey':"x' https://evil.test"}):self.assertNotEqual(self.build(**BASE,**bad).returncode,0,bad)
     def test_csp_opens_for_turnstile_only_with_a_key(self):
-        before=(self.out/'_headers').read_text()
+        self.build();before=(self.out/'_headers').read_text()
         self.build(**BASE,turnstileSiteKey=SITE_KEY);csp=(self.out/'_headers').read_text()
         self.assertIn("script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com;",csp)
         self.build(**BASE,turnstileSiteKey=SITE_KEY);self.assertEqual(csp,(self.out/'_headers').read_text())
