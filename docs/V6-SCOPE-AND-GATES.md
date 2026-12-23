@@ -27,6 +27,7 @@ Use the earlier V3 development pack as reference, not as permission to overwrite
 | Price watch and trends | planned | licensed dated series |
 | Public accounts | step 1 prepared on staging, sign-up closed (docs/ACCOUNTS-STEP1-REPORT.md) | own database, email service, final legal texts, owner approval |
 | Marketplace | public page informational; closed sandbox with test listings accepted on staging, no payments (docs/PHASE5A-REPORT.md) | verified sellers, moderation, legal |
+| Photos, storage and sync | staging, all switches closed until the administrator opens them; simulated packages; free 1 GB only (docs/PHASE5A1-REPORT.md) | owner acceptance on iPad, paid storage approval before any plan is sold, retention period |
 | Offers/messages | in the staging sandbox only, accepted | abuse prevention, privacy |
 | Trust Passport | planned | identity vs proof-of-possession vs expert authentication |
 | Subscription/credits | proposal only | ledger and payment tests |

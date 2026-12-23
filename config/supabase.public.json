@@ -4,5 +4,6 @@
   "ai": true,
   "market": true,
   "signup": false,
-  "turnstileSiteKey": ""
+  "turnstileSiteKey": "",
+  "media": true
 }

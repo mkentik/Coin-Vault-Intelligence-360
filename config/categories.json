@@ -71,10 +71,10 @@
   {"id": "gems", "value": "Ορυκτά & πολύτιμοι λίθοι", "el": "Ορυκτά & πολύτιμοι λίθοι", "en": "Minerals & gemstones", "slot_el": "Ορυκτά & πολύτιμοι λίθοι", "slot_en": "Minerals & gemstones", "image": "gem.webp",
    "record_el": "Είδος, βάρος σε καράτια, προέλευση και πιστοποιητικό.", "record_en": "Species, carat weight, origin and certificate.",
    "fields": ["species", "carat", "weight_g", "cut", "origin", "treatment", "certification", "price_per_carat"]},
-  {"id": "postcards", "value": "Καρτ ποστάλ", "el": "Καρτ ποστάλ", "en": "Postcards", "slot_el": "Καρτ ποστάλ", "slot_en": "Postcard",
+  {"id": "postcards", "value": "Καρτ ποστάλ", "el": "Καρτ ποστάλ", "en": "Postcards", "slot_el": "Καρτ ποστάλ", "slot_en": "Postcard", "image": "postcard.webp",
    "record_el": "Χώρα, έτος, εκδότης, σφραγίδα και κατάσταση του χαρτιού.", "record_en": "Country, year, publisher, postmark and condition of the card.",
    "fields": ["country", "year", "publisher", "condition"]},
-  {"id": "other", "value": "Άλλα", "el": "Άλλα", "en": "Other", "slot_el": "Άλλο αντικείμενο", "slot_en": "Other item",
+  {"id": "other", "value": "Άλλα", "el": "Άλλα", "en": "Other", "slot_el": "Άλλο αντικείμενο", "slot_en": "Other item", "image": "other.webp",
    "record_el": "Περιγραφή, προέλευση και κατάσταση.", "record_en": "Description, provenance and condition.",
    "fields": []}
  ]

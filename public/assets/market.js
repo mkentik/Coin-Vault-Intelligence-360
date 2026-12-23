@@ -4,6 +4,9 @@ import {configured, session, needsMfa, rpc, message, localItems} from './cloud.m
 import {CATEGORIES, category, fieldsFor} from './categories.mjs';
 import {el, span, button, card, field, announce, yearText} from './ui.mjs';
 import {L, put, translate} from './i18n.mjs';
+import {FEATURES} from './config.mjs';
+import * as photos from './photos.mjs';
+import {photoPanel, gallery, sendNew, ROLES} from './photos-ui.js';
 
 const root = document.getElementById('market');
 const status = document.getElementById('market-status');
@@ -38,7 +41,7 @@ const form = (submit, children, title) => {
 const fold = (title, ...children) => el('details', {}, span(title, 'summary'), ...children);
 const box = (id, title, ...children) => { const n = card(title, ...children); n.id = id; return n; };
 
-let home, editing = null;
+let home, editing = null, pictures = [], sources = [];
 
 // ---------- one listing ----------
 function warning(l) {
@@ -96,7 +99,7 @@ const blockButton = (listing, conversation) => button(['Αποκλεισμός �
   await rpc('market_block', {p_listing: listing, p_conversation: conversation}); say(['Το μέλος αποκλείστηκε.', 'The member was blocked.']); await draw();
 }), 'danger');
 function listingCard(l) {
-  const article = el('article', {className: 'card'}, ...facts(l), marks(l));
+  const article = el('article', {className: 'card'}, gallery(pictures.filter(p => p.ref === l.id), l.title), ...facts(l), marks(l));
   if (!home.me) return article;
   const [amountL, amount] = field(['Προσφορά (€)', 'Offer (€)'], {type: 'number', min: 0.01, max: 100000000, step: 0.01, required: true});
   const [bodyL, body] = area(['Μήνυμα', 'Message'], {maxLength: 2000, required: true});
@@ -106,6 +109,15 @@ function listingCard(l) {
     reportForm(l.id, null), el('div', {className: 'actions'}, blockButton(l.id, null)));
   return article;
 }
+
+// Listing photographs are separate copies. Private photographs of the collection stay private.
+function listingPhotos(l) {
+  return fold(['Φωτογραφίες αγγελίας', 'Listing photos'], photoPanel({module: 'market', ref: l.id, roles: ['front', 'reverse', 'edge', 'certificate', 'detail'], cloud: true, sources,
+    notice: ['Ανεβαίνει χωριστό αντίγραφο για την αγγελία. Τα μέλη το βλέπουν μόνο μετά την έγκριση του διαχειριστή. Μην δείχνεις πρόσωπα, διευθύνσεις ή προσωπικά στοιχεία.', 'A separate copy is uploaded for the listing. Members see it only after the administrator approves it. Do not show faces, addresses or personal details.'],
+    before: () => confirm(l.status === 'published' ? L('Η αγγελία θα κρυφτεί μέχρι να εγκρίνει ο διαχειριστής τη νέα φωτογραφία. Οι ανοιχτές προσφορές κλείνουν. Να συνεχίσω;', 'The listing will be hidden until the administrator approves the new photo. Open offers close. Continue?')
+      : L('Να δημοσιευτεί αυτό το αντίγραφο στην αγγελία μετά από έγκριση;', 'Publish this copy on the listing after approval?'))}));
+}
+if (FEATURES.media) sendNew(say, async () => { say(['Η φωτογραφία ανέβηκε και περιμένει έγκριση.', 'The photo was uploaded and waits for approval.']); await draw(); });
 
 // ---------- own listings ----------
 function sellForm(l) {
@@ -154,6 +166,7 @@ function sellForm(l) {
 }
 function mineCard() {
   return box('mine', ['Οι αγγελίες μου', 'My listings'], ...(home.mine.length ? [el('div', {className: 'grid'}, ...home.mine.map(l => el('article', {className: 'card'}, ...facts(l), span(STATUS[l.status], 'strong'),
+    FEATURES.media && home.open && home.me && ['draft', 'review', 'published', 'withdrawn'].includes(l.status) ? listingPhotos(l) : null,
     PERMIT[l.permit] ? span(PERMIT[l.permit], 'p') : null, l.note ? span([`Μήνυμα διαχειριστή: ${l.note}`, `Message from the administrator: ${l.note}`], 'p') : null,
     home.open && l.status === 'review' && ['requested', 'submitted'].includes(l.permit) ? permitForm(l) : null,
     home.open && ['draft', 'review', 'published', 'withdrawn'].includes(l.status) && home.me ? button(['Διόρθωση', 'Correct'], () => { editing = l; show(); document.getElementById('sell').scrollIntoView(); }) : null,
@@ -210,7 +223,17 @@ function show() {
   if (home.me) { parts.push(conversationsCard()); if (home.open) parts.push(sellForm(editing)); parts.push(joinCard()); }
   root.replaceChildren(...parts); translate(root);
 }
-async function draw() { home = await rpc('market_home'); show(); }
+async function draw() {
+  home = await rpc('market_home');
+  if (FEATURES.media) {
+    try {
+      pictures = home.listings.length ? await rpc('media_listings', {p_listings: home.listings.map(l => l.id)}) : [];
+      const names = new Map(localItems().map(i => [i.id, i.name]));
+      sources = (await photos.list('vault')).filter(a => names.has(a.ref)).map(a => ({photo: a, words: ROLES[a.role].map(w => `${names.get(a.ref)}, ${w}`)}));
+    } catch (e) { pictures = []; say(message(e.code ?? e.message)); }
+  }
+  show();
+}
 
 const blocked = words => root.replaceChildren(card(['Χωρίς πρόσβαση', 'No access'], span(words, 'p'), el('a', {href: '/account/', className: 'button'}, span(['Λογαριασμός', 'Account']))));
 const s = session();

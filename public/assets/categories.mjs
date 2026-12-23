@@ -202,6 +202,7 @@ export const CATEGORIES = [
   "en": "Postcards",
   "slot_el": "Καρτ ποστάλ",
   "slot_en": "Postcard",
+  "image": "postcard.webp",
   "record_el": "Χώρα, έτος, εκδότης, σφραγίδα και κατάσταση του χαρτιού.",
   "record_en": "Country, year, publisher, postmark and condition of the card.",
   "fields": [
@@ -218,6 +219,7 @@ export const CATEGORIES = [
   "en": "Other",
   "slot_el": "Άλλο αντικείμενο",
   "slot_en": "Other item",
+  "image": "other.webp",
   "record_el": "Περιγραφή, προέλευση και κατάσταση.",
   "record_en": "Description, provenance and condition.",
   "fields": []

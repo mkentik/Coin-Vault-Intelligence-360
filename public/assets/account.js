@@ -4,8 +4,10 @@ import {encode} from './model.mjs';
 import {resolve} from './sync.mjs';
 import {el, span, button, card, field, download} from './ui.mjs';
 import {L, put} from './i18n.mjs';
+import * as photos from './photos.mjs';
+import {photoPanel, sendNew} from './photos-ui.js';
 import {category, fieldsFor} from './categories.mjs';
-import {SIGNUP_OPEN, TERMS_VERSION} from './config.mjs';
+import {FEATURES, SIGNUP_OPEN, TERMS_VERSION} from './config.mjs';
 import {captcha} from './turnstile.mjs';
 
 const root = document.getElementById('account');
@@ -123,7 +125,7 @@ function syncCard(consented) {
     el('div', {className: 'actions'}, button(EXPORT_LOCAL, run(exportLocal)),
       button(['Αφαίρεση από τη συσκευή', 'Remove from the device'], run(async () => {
         if (!confirm(L('Να αφαιρεθεί η τοπική συλλογή του άλλου λογαριασμού από αυτή τη συσκευή;', 'Remove the local collection of the other account from this device?'))) return;
-        localStorage.removeItem(VAULT); localStorage.removeItem(META); localStorage.removeItem(BACKUP); await render();
+        localStorage.removeItem(VAULT); localStorage.removeItem(META); localStorage.removeItem(BACKUP); if (FEATURES.media) await photos.forget(); await render();
       }), 'danger')));
   if (n === null) return card(SYNC, put(el('p'), message('local-damaged')));
   if (!consented) return card(SYNC,
@@ -189,18 +191,23 @@ function privacyCard(profile, marketing) {
     el('div', {className: 'actions'},
       button(['Εξαγωγή όλων των δεδομένων λογαριασμού', 'Export all account data'], run(async () => download('coinvault-account.json', JSON.stringify(await rpc('export_my_data'), null, 2)))),
       button(['Διαγραφή του αντιγράφου στο cloud', 'Delete the cloud copy'], run(async () => {
-        if (!confirm(L('Να διαγραφεί η συλλογή από το cloud; Η τοπική συλλογή μένει.', 'Delete the collection from the cloud? The local collection stays.'))) return;
-        await rpc('delete_my_cloud_vault'); localStorage.removeItem(META); say(['Το αντίγραφο στο cloud διαγράφηκε.', 'The cloud copy was deleted.']); await render();
+        if (!confirm(L('Να διαγραφεί η συλλογή από το cloud, μαζί με τις φωτογραφίες της; Η τοπική συλλογή μένει. Οι φωτογραφίες που έχουν ανέβει διαγράφονται και από τη συσκευή.', 'Delete the collection from the cloud, with its photos? The local collection stays. Uploaded photos are also deleted from the device.'))) return;
+        await rpc('delete_my_cloud_vault'); if (FEATURES.media) { photos.sweep().catch(() => {}); await photos.forget(); } localStorage.removeItem(META); say(['Το αντίγραφο στο cloud διαγράφηκε.', 'The cloud copy was deleted.']); await render();
       }), 'danger')),
     dLabel, button(['Διαγραφή λογαριασμού', 'Delete account'], run(async () => {
       if (confirmText.value !== 'DELETE') { say(['Γράψε DELETE για επιβεβαίωση.', 'Type DELETE to confirm.']); return; }
       await rpc('delete_my_account', {p_confirm: 'DELETE'});
+      if (FEATURES.media) { await photos.sweep().catch(() => {}); await photos.forget(); }
       localStorage.removeItem(AUTH); localStorage.removeItem(META); localStorage.removeItem(BACKUP);
       say(['Ο λογαριασμός διαγράφηκε. Η τοπική συλλογή μένει σε αυτή τη συσκευή.', 'The account was deleted. The local collection stays on this device.']); await render();
     }), 'danger'));
 }
 
 async function leave() {
+  if (FEATURES.media) {
+    const left = (await photos.waiting()).length;
+    if (left && !confirm(L(`${left} φωτογραφίες δεν έχουν ανέβει στο cloud. Με την αποσύνδεση διαγράφονται από τη συσκευή. Να συνεχίσω;`, `${left} photos are not in the cloud. Signing out deletes them from the device. Continue?`))) return;
+  }
   const remove = confirm(L('Να αφαιρεθεί και η συλλογή από αυτή τη συσκευή; (OK: αφαίρεση. Άκυρο: μένει στη συσκευή.)', 'Remove the collection from this device too? (OK: remove. Cancel: it stays on the device.)'));
   if (remove) {
     const r = await sync();
@@ -208,8 +215,16 @@ async function leave() {
     if (r.state === 'ok' && r.conflicts && !confirm(L('Υπάρχουν συγκρούσεις που δεν έλυσες. Να αφαιρεθεί η τοπική συλλογή;', 'There are unresolved conflicts. Remove the local collection?'))) return;
   }
   await signOut();
+  if (FEATURES.media) await photos.forget(); // private photographs never stay after signing out
   if (remove) { localStorage.removeItem(VAULT); localStorage.removeItem(META); localStorage.removeItem(BACKUP); }
   say(['Αποσυνδέθηκες.', 'You signed out.']); await render();
+}
+
+if (FEATURES.media) sendNew(say, () => say(['Η φωτογραφία ανέβηκε.', 'The photo was uploaded.']));
+function photoCard() {
+  return card(['Φωτογραφία προφίλ', 'Profile photo'], para('Τη βλέπεις μόνο εσύ. Μία νέα φωτογραφία αντικαθιστά την παλιά.', 'Only you see it. A new photo replaces the old one.'),
+    photoPanel({module: 'profile', ref: '', roles: ['profile'], cloud: true}),
+    el('div', {className: 'actions'}, el('a', {href: '/storage/', className: 'button'}, span(['Χώρος και συγχρονισμός φωτογραφιών', 'Photo storage and synchronisation']))));
 }
 
 function resetCard(r) {
@@ -254,7 +269,7 @@ async function render() {
       select('consents?select=purpose,granted&order=id.desc'), select('profiles?select=display_name')]);
     const current = p => consents.find(c => c.purpose === p)?.granted === true;
     const plan = await planCard();
-    show([...local(), syncCard(current('cloud_storage')), plan, securityCard(), privacyCard(profiles[0], current('marketing_email'))]);
+    show([...local(), syncCard(current('cloud_storage')), plan, FEATURES.media && current('cloud_storage') && meta().userId === s.user.id ? photoCard() : null, securityCard(), privacyCard(profiles[0], current('marketing_email'))]);
   } catch (e) {
     // The second factor was added on another device after this one signed in.
     if (e.code === 'mfa_required' && !needsMfa()) {
