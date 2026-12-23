@@ -71,6 +71,21 @@ class Site(unittest.TestCase):
         text=(ROOT.parent/'wrangler.jsonc').read_text()
         config=json.loads('\n'.join(l for l in text.splitlines() if not l.lstrip().startswith('//')))
         self.assertEqual(config.get('previews'),{})
+    def test_public_brand(self):
+        for page in ROOT.rglob('index.html'):
+            html=page.read_text()
+            self.assertIn('CollectVista 360',html,str(page))
+            self.assertIn('name="application-name" content="CollectVista 360"',html,str(page))
+            self.assertIn('name="apple-mobile-web-app-title" content="CollectVista 360"',html,str(page))
+            self.assertIn('Your World of Collectibles',html,str(page))
+            self.assertNotIn('CoinVault',html,str(page))
+        m=json.loads((ROOT/'manifest.webmanifest').read_text())
+        self.assertEqual(m['name'],'CollectVista 360')
+        self.assertEqual(m['short_name'],'CollectVista 360')
+        self.assertEqual(m['scope'],'/')
+        self.assertIn("'coinvault-alpha-v1'",(ROOT/'assets/vault.js').read_text())
+        self.assertIn("'coinvault-auth-v1'",(ROOT/'assets/cloud.mjs').read_text())
+        self.assertIn("'coinvault-sync-v1'",(ROOT/'assets/cloud.mjs').read_text())
     def test_manifest(self):
         m=json.loads((ROOT/'manifest.webmanifest').read_text())
         self.assertEqual(m['start_url'],'/app/')
