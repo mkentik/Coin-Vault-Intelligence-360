@@ -197,10 +197,10 @@ mountImporter($('csv-import'),{
  readSnapshot:()=>localStorage.getItem(key),
  canImport:canImportCSV,
  append:items=>{
-  if(!canImportCSV())throw Error('Local-only import is unavailable.');
+  if(!canImportCSV())throw Object.assign(Error('Η εισαγωγή δεν είναι διαθέσιμη.'),{en:'Import is unavailable.'});
   // Re-read the stored vault before appending, and validate the full proposed backup.
   const current=localStorage.getItem(key), prior=current?decode(current):[];
-  if(encode(prior)!==encode(rows))throw Error('Collection changed. Preview again.');
+  if(encode(prior)!==encode(rows))throw Object.assign(Error('Η συλλογή άλλαξε. Κάνε νέα προεπισκόπηση.'),{en:'Collection changed. Preview again.'});
   save(decode(encode([...prior,...items])));
  }
 });

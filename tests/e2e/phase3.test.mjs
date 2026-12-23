@@ -80,16 +80,15 @@ const submit = async (page, text) => {
   await button(page, 'Αποστολή δοκιμής').click();
 };
 
-run('a user starts the pass; with the kill switch on only a labelled example appears', async () => {
+run('every member can try the tools; with the kill switch on only a labelled example appears', async () => {
   const user = await createUser('ai');
   const page = await device({serviceWorkers: 'block', ...devices['iPad (gen 7)']});
   await login(page, user);
   await go(page, '/ai/');
-  await button(page, 'Έναρξη Discovery Pass').click();
-  await page.locator('#ai').filter({hasText: 'Credits: 3'}).waitFor();
+  await page.locator('#ai').filter({hasText: 'δωρεάν για κάθε μέλος'}).waitFor();
   await submit(page, 'ασημένιο νόμισμα 1967');
   await page.locator('#ai-result').filter({hasText: 'ΔΟΚΙΜΑΣΤΙΚΟ ΠΑΡΑΔΕΙΓΜΑ'}).waitFor();
-  await page.locator('#ai').filter({hasText: 'Credits: 3'}).waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(), /credits|Discovery|Dealer/i);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
 });
 
@@ -110,22 +109,19 @@ run('the admin turns spending on, the user gets a simulated answer and the dashb
   const page = await device({serviceWorkers: 'block', ...devices['iPad (gen 7)']});
   await login(page, user);
   await go(page, '/ai/');
-  await button(page, 'Έναρξη Discovery Pass').click();
-  await page.locator('#ai').filter({hasText: 'Credits: 3'}).waitFor();
+  await page.locator('#ai').filter({hasText: 'δωρεάν για κάθε μέλος'}).waitFor();
   await submit(page, 'χρυσή λίρα');
   await page.locator('#ai-result').filter({hasText: 'ΠΡΟΣΟΜΟΙΩΣΗ'}).waitFor();
-  await page.locator('#ai').filter({hasText: 'Credits: 2'}).waitFor();
   await shot(page, 'phase3-ai-tools');
 
   await go(admin, '/admin/');
   const spend = admin.locator('#admin-spend');
   await spend.filter({hasText: 'Εξωτερική δαπάνη: 0,0000 €'}).waitFor();
-  await admin.locator('#admin-margin').filter({hasText: 'Starter'}).waitFor();
   await shot(admin, 'phase3-admin');
-  const starter = admin.locator('#admin-plans form').first();
-  await starter.getByLabel('Credits τον μήνα').fill('16');
-  await starter.getByRole('button', {name: 'Αποθήκευση'}).click();
-  await admin.locator('#admin-status').filter({hasText: 'αποθηκεύτηκε'}).waitFor();
-  assert.equal(sql("select monthly_credits from public.plans where id = 'starter'"), '16');
-  sql("update public.plans set monthly_credits = 15 where id = 'starter'; update ai.settings set kill_switch = true where id = 1");
+  await admin.getByLabel('Συνολικό όριο ημέρας (€)').fill('0.9');
+  await admin.locator('#admin-limits').getByRole('button', {name: 'Αποθήκευση ορίων'}).click();
+  await admin.locator('#admin-status').filter({hasText: 'Τα όρια αποθηκεύτηκαν'}).waitFor();
+  assert.equal(sql('select global_daily_cap_micro from ai.settings'), '900000');
+  assert.doesNotMatch(await admin.locator('main').innerText(), /credits|Discovery|Starter|πλάνο|Συνδρομ/i);
+  sql('update ai.settings set kill_switch = true, global_daily_cap_micro = 1000000 where id = 1');
 });

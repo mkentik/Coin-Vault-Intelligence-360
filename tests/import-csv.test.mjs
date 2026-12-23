@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {readCSV,autoMap,prepareImport,exportCSV} from '../public/assets/import-csv.mjs';
+import {readCSV,autoMap,prepareImport,exportCSV,targetsFor,targetLabel} from '../public/assets/import-csv.mjs';
 const cat='Νομίσματα';let seq=0;const run=(csv,opts={})=>{const p=readCSV(csv);return prepareImport(p,{mapping:autoMap(p.headers,cat),defaultCategory:cat,makeId:()=>`id-${++seq}`,...opts});};
 test('BOM, semicolon, quoted multiline, exact cents and quantity',()=>{const r=run('\ufeffTitle;Country;Year;Quantity;Purchase Price;Value;Notes\r\n"Sovereign; proof";UK;1937;3;10,00;11,00;"a\nb"',{amountMode:'total'});assert.equal(r.items.length,3);assert.equal(r.items.reduce((t,x)=>t+Math.round(x.cost*100),0),1000);assert.equal(r.items[0].details.year,1937);assert.match(r.items[0].notes,/a\nb/);});
 test('duplicates only flagged, never merge N# variants',()=>{let r=run('Title,Year,N#,Quantity\nSovereign,1937,1,1\nSovereign,1938,1,1');assert.equal(r.items.length,2);r=run('Title,Year,N#,Quantity\nSovereign,1937,1,1\nSovereign,1937,1,1');assert.equal(r.items.length,1);assert.equal(r.similar.length,1);assert.equal(run('Title,Year\nSovereign,1937',{existing:r.items}).items.length,0);});
@@ -7,3 +7,12 @@ test('foreign currency invalid quantities malformed row and no invented values',
 test('limits and input validation',()=>{assert.throws(()=>readCSV('Title,Notes\n"bad,x'));assert.throws(()=>readCSV('X'.repeat(2*1024*1024+1)));assert.equal(run('Title,Quantity\nA,1001').issues.length,1);assert.equal(run('Title,Year\nA,99999').issues.length,1);});
 test('safe spreadsheet export; JSON remains authoritative',()=>{const r=run('Title,Notes\n"=cmd",hello');assert.match(exportCSV(r.items),/"\x27=cmd"/);assert.match(exportCSV(r.items),/hello/);});
 test('column mapping handles repeated headings without dropping unmapped content',()=>{const r=run('Title,Grade,Grade,Other\nCoin,UNC,MS65,x');assert.equal(r.items[0].details.grade,'UNC');assert.match(r.items[0].notes,/Grade: MS65/);});
+
+test('a number that could be thousands or decimals is never guessed',()=>{const r=run('Title;Purchase Price;Value;Quantity\nA;1,000;;\nB;1.500;;\nC;;2,345;\nD;1;1;1,000\nE;1234,50;1.5;2');assert.deepEqual(r.issues.map(i=>i.row),[2,3,4,5]);assert.deepEqual(r.items.map(i=>[i.name,i.cost,i.value]),[['E',1234.5,1.5],['E',1234.5,1.5]]);
+ const d=run('Title,Weight,Year\nA,"7,988",1937\nB,7.988,1937\nC,1,"1,937"');assert.equal(d.items[0].details.weight_g,undefined);assert.match(d.items[0].notes,/Weight.*7,988/i);assert.equal(d.items[1].details.weight_g,7.988);assert.deepEqual(d.issues.map(i=>i.row),[4]);
+ assert.equal(run('Title;Weight\nA;7,988').items[0].details.weight_g,7.988,'a file with semicolons uses decimal commas');});
+test('every message exists in Greek and in English',()=>{const greek=/[α-ωά-ώ]/i,both=e=>{assert.match(e.message,greek);assert.ok(e.en&&!greek.test(e.en),e.en);return true;};
+ for(const bad of ['x','Title,Notes\n"bad,x','A,B\n','X'.repeat(2*1024*1024+1),'A,B\n'+'1,2\n'.repeat(10001)])assert.throws(()=>readCSV(bad),both);
+ const p=readCSV('Title,Cost\nA,1');for(const o of [{mapping:['','']},{mapping:['name','cost'],defaultCategory:'x'},{mapping:['name','cost'],amountMode:'?'}])assert.throws(()=>prepareImport(p,{defaultCategory:cat,...o}),both);
+ const r=run('Title,Category,Currency,Quantity,Cost,Year\nA,Unknown,,,,\nB,,USD,,,\nC,,,0,,\nD,,,,-1,\nE,,,,x,\nF,,,,,99999\nG,\n,,,,,');assert.equal(r.issues.length,7);for(const i of r.issues){assert.match(i.el,greek);assert.ok(!greek.test(i.en),i.en);}});
+test('every import target has a Greek and an English label',()=>{for(const t of targetsFor(cat)){const [el,en]=targetLabel(t,cat);assert.ok(el&&en&&en!==t,t);}});

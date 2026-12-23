@@ -1,4 +1,4 @@
-// Storage and synchronisation: what is used, what waits, packages (simulated), export. The server decides every limit.
+// Storage and synchronisation: what is used, what waits, export. The server decides every limit.
 import {configured, session, needsMfa, meta, rpc, message, localItems} from './cloud.mjs';
 import {category} from './categories.mjs';
 import {el, span, button, card, announce} from './ui.mjs';
@@ -11,8 +11,6 @@ const root = document.getElementById('storage'), status = document.getElementByI
 const say = t => announce(status, t, put), line = (a, b) => span([a, b], 'p');
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(message(e.code ?? e.message)); } };
 const MODULES = {vault: ['Συλλογή', 'Collection'], market: ['Marketplace', 'Marketplace'], profile: ['Προφίλ', 'Profile']};
-const PLANS = {none: ['Χωρίς πλάνο', 'No plan'], discovery: ['Discovery Pass', 'Discovery Pass'], starter: ['Starter', 'Starter'], collector: ['Collector', 'Collector'], intelligence: ['Intelligence', 'Intelligence'], dealer: ['Dealer', 'Dealer']};
-const euro = c => ['el-GR', 'en-IE'].map(l => new Intl.NumberFormat(l, {style: 'currency', currency: 'EUR'}).format(c / 100));
 const when = d => d ? ['el-GR', 'en-GB'].map(l => new Date(d).toLocaleString(l, {dateStyle: 'short', timeStyle: 'short'})) : ['ποτέ', 'never'];
 const both = (a, b) => [a[0] + b[0], a[1] + b[1]];
 const fact = (name, value) => el('div', {className: 'stat'}, span(name), span(value, 'strong'));
@@ -27,15 +25,15 @@ export function warning(percent) {
   if (percent >= 70) return ['Έχεις χρησιμοποιήσει πάνω από το 70% του χώρου.', 'You have used more than 70% of your space.'];
   return null;
 }
-function usage(s) {
-  const limit = s.included + s.extra, percent = limit ? Math.floor(s.used / limit * 100) : s.used ? 100 : 0, alarm = warning(percent);
+function usage(s, c) {
+  const limit = c.limit, percent = limit ? Math.floor(s.used / limit * 100) : s.used ? 100 : 0, alarm = warning(percent);
   const bar = el('meter', {min: 0, max: 100, value: Math.min(100, percent), high: 85, low: 70, optimum: 0}); bar.setAttribute('aria-label', L('Ποσοστό χώρου που χρησιμοποιείς', 'Share of your space in use'));
   return card(['Ο χώρος μου', 'My space'], alarm ? put(el('p', {className: 'note danger'}), alarm) : null, bar,
-    el('div', {className: 'stats'}, fact(['Συνδρομή', 'Plan'], PLANS[s.plan] ?? s.plan), fact(['Χώρος συνδρομής', 'Plan space'], size(s.included)), fact(['Επιπλέον χώρος', 'Extra space'], size(s.extra)),
-      fact(['Χρησιμοποιείς', 'In use'], both(size(s.used), [` (${percent}%)`, ` (${percent}%)`])), fact(['Μένουν', 'Left'], size(Math.max(0, limit - s.used))), fact(['Φωτογραφίες', 'Photos'], String(s.photos))),
-    limit ? null : line('Χωρίς συνδρομή ή ενεργό Discovery Pass δεν ανεβαίνουν νέες φωτογραφίες. Στη συσκευή αποθηκεύονται κανονικά.', 'Without a plan or an active Discovery Pass new photos are not uploaded. They are still saved on the device.'),
+    el('div', {className: 'stats'}, fact(['Ανώτατο όριο', 'Maximum'], size(limit)), fact(['Χρησιμοποιείς', 'In use'], both(size(s.used), [` (${percent}%)`, ` (${percent}%)`])), fact(['Διαθέσιμα τώρα', 'Available now'], size(c.available)), fact(['Φωτογραφίες', 'Photos'], String(s.photos))),
+    s.used < limit && c.available === 0 ? put(el('p', {className: 'note danger'}), ['Ο κοινός χώρος είναι γεμάτος αυτή τη στιγμή. Οι νέες φωτογραφίες μένουν στη συσκευή.', 'The shared space is full right now. New photos stay on the device.']) : null,
+    span([`Ο χώρος είναι δωρεάν και κοινός για όλα τα μέλη. Για κάθε λογαριασμό κρατάμε ${size(c.reserved)[0]}. Πάνω από αυτά, ως ${size(limit)[0]}, ανεβάζεις όσο υπάρχει ελεύθερος χώρος στην πλατφόρμα.`, `The space is free and shared by all members. We reserve ${size(c.reserved)[1]} for every account. Above that, up to ${size(limit)[1]}, you can upload while the platform has free space.`], 'p'),
     line('Ο χώρος δεν μηδενίζεται κάθε μήνα και είναι κοινός για όλες τις συσκευές σου. 1 MB = 1.000.000 byte.', 'The space does not reset every month and all your devices share it. 1 MB = 1,000,000 bytes.'),
-    line('Αν λήξει ή μικρύνει η συνδρομή σου, δεν διαγράφουμε φωτογραφίες. Σταματούν μόνο τα νέα ανεβάσματα.', 'If your plan ends or gets smaller, we do not delete photos. Only new uploads stop.'));
+    line('Αν έχεις περισσότερες φωτογραφίες από το όριο, δεν τις διαγράφουμε. Τις βλέπεις και τις κατεβάζεις. Σταματούν μόνο τα νέα ανεβάσματα. Τα δωρεάν όρια αλλάζουν αν αλλάξουν τα όρια του παρόχου.', 'If you have more photos than the limit, we do not delete them. You can see and download them. Only new uploads stop. The free limits change if the limits of the provider change.'));
 }
 const table = (heads, rows) => el('div', {className: 'scroll'}, el('table', {}, el('tr', {}, ...heads.map(h => span(h, 'th'))), ...rows.map(r => el('tr', {}, ...r.map(c => c instanceof Node ? el('td', {}, c) : span(c, 'td'))))));
 function breakdown(s) {
@@ -65,18 +63,6 @@ async function syncing(cloud) {
     el('div', {className: 'actions'}, cloud ? button(['Συγχρονισμός τώρα', 'Sync now'], run(async () => { say(['Συγχρονισμός…', 'Synchronising…']); await photos.send(failed.map(a => a.id)); const r = await photos.syncPhotos({manual: true}); say(message(r.state)); await draw(); }), 'primary') : null,
       button(['Ελευθέρωση χώρου στη συσκευή', 'Free space on the device'], run(async () => { await photos.freeDevice(); say(['Αφαιρέθηκαν τοπικά αντίγραφα που υπάρχουν και στο cloud. Οι μικρογραφίες μένουν.', 'Local copies that the cloud also has were removed. The thumbnails stay.']); }))));
 }
-function packages(s) {
-  const active = s.orders.filter(o => o.active);
-  const buy = (p, period, replaces) => button([`${euro(period === 'month' ? p.monthly_cents : p.annual_cents)[0]} ${period === 'month' ? 'τον μήνα' : 'τον χρόνο'}`, `${euro(period === 'month' ? p.monthly_cents : p.annual_cents)[1]} ${period === 'month' ? 'a month' : 'a year'}`], run(async () => {
-    if (!confirm(L('Προσομοίωση αγοράς: δεν γίνεται πληρωμή και δεν ανανεώνεται αυτόματα. Συμφωνείς;', 'Simulated purchase: no payment is made and it does not renew by itself. Do you agree?'))) return;
-    await rpc('media_order', {p_package: p.id, p_period: period, p_agree: true, p_replaces: replaces}); say(['Το δοκιμαστικό πακέτο ενεργοποιήθηκε.', 'The test package is active.']); await draw(); }));
-  return card(['Πακέτα χώρου και συγχρονισμού', 'Storage and synchronisation packages'], put(el('p', {className: 'note'}), ['ΠΡΟΣΟΜΟΙΩΣΗ. Δεν γίνονται πληρωμές και δεν υπάρχει χρέωση για υπέρβαση χώρου.', 'SIMULATION. No payments are made and there is no charge for exceeding your space.']),
-    ...active.map(o => el('div', {className: 'conflict'}, span([`${size(s.packages.find(p => p.id === o.package).bytes)[0]} ως ${when(o.ends_at)[0]}${o.cancelled ? ', ακυρώθηκε' : ''}`, `${size(s.packages.find(p => p.id === o.package).bytes)[1]} until ${when(o.ends_at)[1]}${o.cancelled ? ', cancelled' : ''}`], 'p'),
-      o.cancelled ? null : button(['Ακύρωση στο τέλος της περιόδου', 'Cancel at the end of the period'], run(async () => { await rpc('media_cancel_order', {p_id: o.id}); say(['Το πακέτο ακυρώθηκε. Ισχύει ως το τέλος της περιόδου.', 'The package was cancelled. It stays active until the end of the period.']); await draw(); })))),
-    active.length === 1 ? line('Αν διαλέξεις άλλο πακέτο, αντικαθιστά το σημερινό.', 'If you choose another package, it replaces the current one.') : null,
-    el('ul', {className: 'offers'}, ...s.packages.map(p => el('li', {}, span(size(p.bytes).map(x => '+' + x), 'strong'), ...(s.open.packages && s.plan !== 'none' && s.plan !== 'discovery' ? ['month', 'year'].map(x => buy(p, x, active[0]?.id ?? null)) : [span([`${euro(p.monthly_cents)[0]} τον μήνα ή ${euro(p.annual_cents)[0]} τον χρόνο`, `${euro(p.monthly_cents)[1]} a month or ${euro(p.annual_cents)[1]} a year`])])))),
-    s.plan === 'none' || s.plan === 'discovery' ? line('Τα πακέτα προστίθενται μόνο σε συνδρομή.', 'Packages are added only to a plan.') : null);
-}
 function exporting() {
   return card(['Λήψη φωτογραφιών', 'Download photos'], line('Παίρνεις ένα αρχείο ZIP με όλες τις φωτογραφίες στην καλύτερη ποιότητα που υπάρχει και έναν κατάλογο. Το αντίγραφο ασφαλείας της συλλογής (JSON) δεν περιέχει φωτογραφίες.', 'You get one ZIP file with all your photos in the best quality available and a list. The collection backup (JSON) does not contain photos.'),
     button(['Λήψη όλων σε ZIP', 'Download all as ZIP'], run(async () => {
@@ -101,8 +87,8 @@ async function draw() {
     root.replaceChildren(card(['Χωρίς σύνδεση με το cloud', 'Not linked to the cloud'], line('Οι φωτογραφίες μένουν μόνο σε αυτή τη συσκευή. Για cloud, συνδέσου και σύνδεσε τη συλλογή από τη σελίδα Λογαριασμός.', 'Photos stay only on this device. For the cloud, sign in and link the collection on the Account page.'), el('a', {href: '/account/', className: 'button'}, span(['Λογαριασμός', 'Account']))), await syncing(false), exporting());
     return translate(root);
   }
-  let r = null; try { r = await rpc('media_storage'); } catch (e) { say(message(e.code ?? e.message)); }
-  const parts = r ? [r.open.uploads ? null : put(el('p', {className: 'note danger'}), message('uploads_closed')), usage(r), await syncing(true), breakdown(r), lists(r), packages(r), exporting()] : [await syncing(true), exporting()];
+  let r = null, c; try { [r, c] = await Promise.all([rpc('media_storage'), rpc('community_space')]); } catch (e) { say(message(e.code ?? e.message)); }
+  const parts = r ? [r.open.uploads ? null : put(el('p', {className: 'note danger'}), message('uploads_closed')), usage(r, c), await syncing(true), breakdown(r), lists(r), exporting()] : [await syncing(true), exporting()];
   root.replaceChildren(...parts.filter(Boolean)); translate(root);
 }
 window.addEventListener('cv:lang', () => translate(root));

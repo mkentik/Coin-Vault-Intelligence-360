@@ -12,24 +12,11 @@ const status = document.getElementById('admin-status');
 const say = t => announce(status, t, put);
 const when = d => [new Date(d).toLocaleString('el-GR'), new Date(d).toLocaleString('en-GB')];
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(message(e.code ?? e.message)); if (e.code === 'not_signed_in' && !session()) await render(); } };
-const PLANS = ['', 'starter', 'collector', 'intelligence', 'dealer'];
 
 function row(u) {
-  const amount = el('input', {type: 'number', min: 1, max: 1000, value: 3});
-  amount.dataset.enAriaLabel = 'Credits for ' + u.email;
-  amount.setAttribute('aria-label', 'Credits για ' + u.email);
-  const plan = el('select', {}, ...PLANS.map(p => put(el('option', {value: p}), p || ['Δωρεάν', 'Free'])));
-  plan.value = u.plan ?? '';
-  plan.dataset.enAriaLabel = 'Test plan for ' + u.email;
-  plan.setAttribute('aria-label', 'Δοκιμαστικό πλάνο για ' + u.email);
-  plan.addEventListener('change', run(async () => { await rpc('admin_set_test_plan', {p_user: u.id, p_plan: plan.value || null}); say(['Το πλάνο άλλαξε.', 'The plan was changed.']); await render(); }));
   return el('article', {className: 'card'}, el('h3', {textContent: u.email}),
-    span([`Αντικείμενα: ${u.item_count} · Credits: ${u.credits}${u.suspended ? ' · Σε αναστολή' : ''}`, `Items: ${u.item_count} · Credits: ${u.credits}${u.suspended ? ' · Suspended' : ''}`], 'p'),
-    el('label', {}, span(['Δοκιμαστικό πλάνο', 'Test plan']), plan),
-    el('div', {className: 'actions'}, amount,
-      button(['Προσθήκη credits', 'Add credits'], run(async () => {
-        await rpc('admin_grant_credits', {p_user: u.id, p_amount: Number(amount.value), p_key: crypto.randomUUID()}); say(['Προστέθηκαν credits.', 'Credits added.']); await render();
-      })),
+    span([`Αντικείμενα: ${u.item_count}${u.suspended ? ' · Σε αναστολή' : ''}`, `Items: ${u.item_count}${u.suspended ? ' · Suspended' : ''}`], 'p'),
+    el('div', {className: 'actions'},
       button(u.suspended ? ['Άρση αναστολής', 'Lift suspension'] : ['Αναστολή', 'Suspend'], run(async () => {
         if (!confirm((u.suspended ? L('Άρση αναστολής για ', 'Lift the suspension of ') : L('Αναστολή για ', 'Suspend ')) + u.email + L(';', '?'))) return;
         await rpc('admin_set_suspended', {p_user: u.id, p_suspended: !u.suspended}); await render();
@@ -45,7 +32,7 @@ async function render() {
       label, el('button', {type: 'submit'}, span(['Επιβεβαίωση', 'Confirm'])))));
   }
   try {
-    const [users, log, settings, ai, sources, market, media] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings(), FEATURES.ai ? rpc('admin_ai_dashboard') : null, rpc('admin_sources'), FEATURES.market ? rpc('admin_market') : null, FEATURES.media ? rpc('admin_media') : null]);
+    const [users, log, settings, ai, sources, market, media, community] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings(), FEATURES.ai ? rpc('admin_ai_dashboard') : null, rpc('admin_sources'), FEATURES.market ? rpc('admin_market') : null, FEATURES.media ? rpc('admin_media') : null, FEATURES.media ? rpc('admin_community') : null]);
     const pictures = FEATURES.media && market?.listings.length ? await rpc('media_listings', {p_listings: market.listings.slice(0, 300).map(l => l.id)}) : [];
     const emails = new Map(users.map(u => [u.id, u.email]));
     root.replaceChildren(
@@ -53,7 +40,7 @@ async function render() {
         ? ['Η δημόσια εγγραφή είναι κλειστή.', 'Public sign-up is closed.'] : ['ΠΡΟΣΟΧΗ: η δημόσια εγγραφή είναι ανοιχτή. Κλείσε την στο Supabase.', 'WARNING: public sign-up is open. Close it in Supabase.']),
       span(['Από τα μέλη εμφανίζονται μόνο αριθμοί, οι δοκιμαστικές αγγελίες με τις φωτογραφίες τους και οι αναφορές. Τα περιεχόμενα των συλλογών δεν είναι ορατά στον διαχειριστή της εφαρμογής.', 'About members, only counts, test listings and reports are shown. The application administrator cannot see the contents of collections.'], 'p'),
       ...(FEATURES.market ? [marketSection(market, {run, say, render, pictures})] : []),
-      ...(FEATURES.media ? [mediaSection(media, emails, {run, say, render})] : []),
+      ...(FEATURES.media ? [mediaSection(media, community, emails, {run, say, render})] : []),
       ...(FEATURES.ai ? aiSections(ai, {run, say, render}) : []),
       sourcesSection(sources, {run, say, render}),
       el('div', {className: 'grid'}, ...users.map(row)),

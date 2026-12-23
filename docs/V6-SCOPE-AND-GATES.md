@@ -37,6 +37,8 @@ Use the earlier V3 development pack as reference, not as permission to overwrite
 | Native app distribution | planned | Android then iOS |
 
 ## Price proposal for review
+Historical record. The Community Free Edition (docs/COMMUNITY-FREE-ROADMAP.md) replaced this table, the credits and the Discovery Pass on 2026-12-23. Do not show or enable them.
+
 | Plan | Monthly | Annual (proposed) | Monthly credits (proposed) |
 |---|---:|---:|---:|
 | Starter | €2.99 | €29.99 | 15 |

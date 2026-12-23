@@ -131,22 +131,14 @@ test('sync: invalid input and the 1000 item limit are rejected as a whole', asyn
   assert.ok(!(await sync(u, [item('one-more')])).ok);
 });
 
-test('discovery pass: once, 3 credits, 7 days, no payment', async () => {
+test('the credit ledger is append-only and expired credits do not count', async () => {
   const u = await createUser();
-  assert.equal((await rpc(u, 'my_credits')).data, 0);
-  assert.ok((await rpc(u, 'start_discovery_pass')).ok);
+  sql(`insert into public.credit_ledger (user_id, delta, reason, idempotency_key, expires_at) values ('${u.id}', 3, 'old', 'old', now() + interval '1 day'), ('${u.id}', 5, 'old', 'gone', now() - interval '1 second')`);
   assert.equal((await rpc(u, 'my_credits')).data, 3);
-  assert.ok(!(await rpc(u, 'start_discovery_pass')).ok);
-  const [p] = (await rest(u, 'discovery_passes?select=started_at,expires_at')).data;
-  assert.equal(Date.parse(p.expires_at) - Date.parse(p.started_at), 7 * 864e5);
   assert.throws(() => sql(`update public.credit_ledger set delta = 100 where user_id = '${u.id}'`), /append-only/);
-  sql(`alter table public.credit_ledger disable trigger ledger_immutable;
-    update public.credit_ledger set expires_at = now() - interval '1 second' where user_id = '${u.id}';
-    alter table public.credit_ledger enable trigger ledger_immutable;`);
-  assert.equal((await rpc(u, 'my_credits')).data, 0);
 });
 
-test('plans carry the approved prices', async () => {
+test('the old plans stay as a record and cannot be bought', async () => {
   const u = await createUser();
   const r = (await rest(u, 'plans?select=id,monthly_cents,annual_cents,monthly_credits&order=monthly_cents')).data;
   assert.deepEqual(r.map(p => Object.values(p)), [['starter', 299, 2999, 15], ['collector', 499, 4999, 35], ['intelligence', 899, 8999, 80], ['dealer', 1999, 19999, 180]]);
@@ -169,19 +161,13 @@ test('admin sees counts, never collection contents; actions are audited', async 
   assert.ok(!JSON.stringify(list).includes('PrivateName'));
   assert.deepEqual((await rest(boss, 'vault_items?select=*')).data, []);
 
-  assert.ok((await rpc(boss, 'admin_grant_credits', {p_user: u.id, p_amount: 5, p_key: 'k-' + u.id})).ok);
-  assert.ok((await rpc(boss, 'admin_grant_credits', {p_user: u.id, p_amount: 5, p_key: 'k-' + u.id})).ok, 'repeat');
-  assert.equal((await rpc(u, 'my_credits')).data, 5, 'granted once');
-  assert.ok((await rpc(boss, 'admin_set_test_plan', {p_user: u.id, p_plan: 'collector'})).ok);
-  assert.equal((await rest(u, 'subscriptions?select=plan_id,status')).data[0].status, 'test');
-
   assert.ok((await rpc(boss, 'admin_set_suspended', {p_user: u.id, p_suspended: true})).ok);
   assert.ok(!(await sync(u, [item('b')])).ok, 'suspended cannot write');
   assert.equal((await rpc(u, 'export_my_data')).data.vault_items.length, 1, 'suspended can still export');
   assert.ok(!(await rpc(boss, 'admin_set_suspended', {p_user: boss.id, p_suspended: true})).ok, 'not yourself');
 
   const log = (await rpc(boss, 'admin_audit', {p_limit: 50})).data;
-  assert.ok(['grant_credits', 'set_test_plan', 'set_suspended'].every(a => log.some(l => l.action === a && l.target_id === u.id)));
+  assert.ok(['set_suspended'].every(a => log.some(l => l.action === a && l.target_id === u.id)));
 });
 
 test('a user can delete the cloud copy only', async () => {
@@ -197,7 +183,7 @@ test('a user can delete the cloud copy only', async () => {
 test('account deletion needs confirmation and removes all personal data', async () => {
   const [u, other] = [await ready('del'), await ready('keep')];
   await sync(u, [item('a')]); await sync(other, [item('a')]);
-  await rpc(u, 'start_discovery_pass');
+  sql(`insert into public.discovery_passes (user_id, expires_at) values ('${u.id}', now()); insert into public.credit_ledger (user_id, delta, reason, idempotency_key) values ('${u.id}', 3, 'old', 'old')`);
   assert.ok(!(await rpc(u, 'delete_my_account', {p_confirm: 'yes'})).ok);
   assert.ok((await rpc(u, 'delete_my_account', {p_confirm: 'DELETE'})).ok);
   await assert.rejects(signIn(u.email));

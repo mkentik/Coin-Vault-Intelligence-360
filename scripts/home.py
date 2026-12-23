@@ -5,9 +5,6 @@ def t(el,en,tag='span',attrs=''):
     """Greek text with its English version; site.js swaps them."""
     return f'<{tag}{attrs} data-en="{escape(en,quote=True)}">{escape(el)}</{tag}>'
 
-PLAN_EN=['An organised collection and basic estimates.','Comparisons and more tools.','Analyses with sources.','Tools for professional dealers.']
-# Photo storage of each plan. The server enforces the same numbers (media.entitlements).
-SPACE={'Starter':'100 MB','Collector':'500 MB','Intelligence':'2 GB','Dealer':'5 GB'}
 ART='/assets/home/'
 
 def slot(i,c):
@@ -19,7 +16,7 @@ def row(el,en,desc,desc_en,available):
     tag=t('Διαθέσιμο','Available',attrs=' class="tag now"') if available else t('Σύντομα','Soon',attrs=' class="tag"')
     return '<li>'+t(el,en,'h3')+t(desc,desc_en,'p')+tag+'</li>'
 
-def body(cloud,signup_open,plans,categories,book_url,link,grid,journal,socials):
+def body(cloud,signup_open,categories,book_url,link,grid,journal,socials):
     items=categories
     soon=t('Σύντομα','Soon',attrs=' class="tag"')
     signup=('<a class="btn" href="/account/">'+(t('Δωρεάν εγγραφή','Free sign-up') if signup_open else t('Σύνδεση μελών','Member sign-in'))+'</a>' if cloud else

@@ -10,7 +10,7 @@ const sql = q => execFileSync('psql', [DB_URL, '-v', 'ON_ERROR_STOP=1', '-Atc', 
 const must = r => { assert.ok(r.ok, JSON.stringify(r.data)); return r.data; };
 const fails = (r, code) => { assert.equal(r.ok, false, JSON.stringify(r.data)); assert.equal(r.data.message, code); };
 const FN = API + '/functions/v1/media';
-beforeEach(() => sql(`delete from media.settings; insert into media.settings (uploads_open, sync_open, packages_open) values (true, true, true); delete from media.totals; delete from media.assets; update market.settings set is_open = true`));
+beforeEach(() => sql(`delete from media.settings; insert into media.settings (uploads_open, sync_open, community_reserved_bytes, community_pool_bytes) values (true, true, 0, 900000000); delete from media.totals; delete from media.assets; update market.settings set is_open = true`));
 
 let n = 1;
 const head = u => ({apikey: PUBLISHABLE, ...(u ? {Authorization: 'Bearer ' + u.token} : {})});
@@ -25,10 +25,9 @@ async function get(u, id, kind = 'hd') {
   const r = await fetch(`${FN}?id=${id}&kind=${kind}`, {headers: head(u)});
   return {ok: r.ok, status: r.status, headers: r.headers, data: r.ok ? new Uint8Array(await r.arrayBuffer()) : await r.json()};
 }
-async function member(plan = 'starter', items = ['item-1', 'item-2']) {
+async function member(plan = null, items = ['item-1', 'item-2']) {
   const u = await createUser('photo');
-  if (plan === 'discovery') sql(`insert into public.discovery_passes (user_id, expires_at) values ('${u.id}', now() + interval '7 days')`);
-  else if (plan) sql(`insert into public.subscriptions (user_id, plan_id, status) values ('${u.id}', '${plan}', 'test')`);
+  if (plan) sql(`insert into public.subscriptions (user_id, plan_id, status) values ('${u.id}', '${plan}', 'test')`);
   must(await rpc(u, 'set_consent', {p_purpose: 'cloud_storage', p_granted: true, p_policy_version: 't'}));
   must(await rpc(u, 'sync_vault', {p_changes: items.map(id => ({id, base: 0, deleted: false, name: id, category: 'Νομίσματα', cost_cents: 1, value_cents: 1, notes: '', details: {}}))}));
   return u;
@@ -42,8 +41,8 @@ async function admin() {
 const storage = async u => must(await rpc(u, 'media_storage'));
 const objects = () => Number(sql(`select count(*) from storage.objects where bucket_id = 'media'`));
 // Fills an account up to `left` free bytes, without uploading.
-const fill = (u, left, plan) => sql(`with a as (insert into media.assets (id, user_id, module, ref, status, sha256) values (gen_random_uuid(), '${u.id}', 'vault', 'item-2', 'stored', 'fill') returning id)
-  insert into media.files (asset_id, kind, mime, bytes) select id, 'hd', 'image/webp', (select bytes from media.entitlements where key = '${plan}') - ${left} from a`);
+const fill = (u, left) => sql(`with a as (insert into media.assets (id, user_id, module, ref, status, sha256) values (gen_random_uuid(), '${u.id}', 'vault', 'item-2', 'stored', 'fill') returning id)
+  insert into media.files (asset_id, kind, mime, bytes) select id, 'hd', 'image/webp', (select bytes from media.entitlements where key = 'community') - ${left} from a`);
 
 test('the migration leaves every switch closed, and nothing can be stored then', async () => {
   assert.equal(sql(`select string_agg(column_default, ',') from information_schema.columns where table_schema = 'media' and table_name = 'settings' and data_type = 'boolean'`), 'false,false,false');
@@ -62,7 +61,7 @@ test('a photograph is stored privately, without location data, and its real size
   assert.match(r.headers.get('cache-control'), /no-store/); assert.equal(r.headers.get('x-content-type-options'), 'nosniff'); assert.equal(r.headers.get('content-type'), 'image/jpeg');
   const s = await storage(u);
   assert.equal(s.used, files.split(',').reduce((t, x) => t + Number(x.split(':')[1]), 0));
-  assert.deepEqual([s.plan, s.included, s.photos], ['starter', 100000000, 1]); assert.equal(s.categories[0].category, 'Νομίσματα');
+  assert.deepEqual([s.plan, s.included, s.photos], ['community', 25000000, 1]); assert.equal(s.categories[0].category, 'Νομίσματα');
 });
 
 test('another member, a visitor and the administrator cannot open or see a private photograph', async () => {
@@ -103,29 +102,19 @@ test('SVG, programs, false types, oversized and cut files are refused and count 
   assert.equal(objects(), before); assert.equal((await storage(u)).used, 0); assert.ok(Number(sql(`select failed from media.usage where user_id = '${u.id}'`)) >= 8);
 });
 
-test('each plan has its own allowance; without a plan or after the trial nothing new is stored', async () => {
-  for (const [plan, bytes] of [['discovery', 25e6], ['starter', 100e6], ['collector', 500e6], ['intelligence', 2e9], ['dealer', 5e9]]) {
-    const u = await member(plan), s = await storage(u); assert.deepEqual([s.plan, s.included, s.extra], [plan, bytes, 0]);
-  }
-  fails(await send(await member(null)), 'no_storage');
-  const u = await member('discovery'), id = must(await send(u)).id;
-  sql(`update public.discovery_passes set started_at = now() - interval '9 days', expires_at = now() - interval '2 days' where user_id = '${u.id}'`);
-  fails(await send(u), 'no_storage'); assert.ok((await get(u, id)).ok, 'the old photograph stays');
-});
-
 test('parallel uploads at the edge of the allowance: only what fits is stored', async () => {
-  const u = await member('discovery'), one = Number(sql(`select 0`)) + sampleJpeg().length;
+  const u = await member(), one = Number(sql(`select 0`)) + sampleJpeg().length;
   const probe = must(await send(u, {pad: 20000})).id, size = Number(sql(`select sum(bytes) from media.files where asset_id = '${probe}'`));
   must(await rpc(u, 'media_remove', {p_ids: [probe]}));
-  fill(u, size * 2 + one, 'discovery');
+  fill(u, size * 2 + one);
   const rs = await Promise.all(Array.from({length: 6}, () => send(u, {pad: 20000})));
   assert.equal(rs.filter(r => r.ok).length, 2); assert.ok(rs.filter(r => !r.ok).every(r => r.data.message === 'storage_full'));
   assert.ok((await storage(u)).used <= 25e6);
 });
 
-test('the platform cap, the daily and monthly limits, the trial pool and the spending ceiling each stop an upload', async () => {
-  const u = await member('discovery');
-  for (const [set, reason] of [['global_cap_bytes = 100', 'platform_limit'], ['global_day_upload_bytes = 100', 'platform_limit'], ['global_month_upload_bytes = 100', 'platform_limit'], ['trial_pool_bytes = 100', 'platform_limit'],
+test('the platform cap, the daily and monthly limits, the shared space and the spending ceiling each stop an upload', async () => {
+  const u = await member();
+  for (const [set, reason] of [['global_cap_bytes = 100', 'platform_limit'], ['global_day_upload_bytes = 100', 'platform_limit'], ['global_month_upload_bytes = 100', 'platform_limit'], ['community_reserved_bytes = 0, community_pool_bytes = 100', 'platform_limit'],
     ['user_day_upload_bytes = 100', 'upload_limit'], ['user_month_upload_bytes = 100', 'upload_limit'], ['user_day_files = 0', 'upload_limit']]) {
     sql(`delete from media.settings; insert into media.settings (uploads_open, sync_open) values (true, true); update media.settings set ${set}`); fails(await send(u), reason);
   }
@@ -187,20 +176,6 @@ test('only changes are listed, and two devices cannot overwrite each other', asy
   sql(`update media.settings set user_day_syncs = 1`); fails(await rpc(u, 'media_changes', {p_since: 0}), 'rate_limited');
 });
 
-test('packages: simulated, only with agreement and a plan; expiry and downgrade keep every photograph', async () => {
-  const u = await member('starter'), id = must(await send(u)).id, buy = (o = {}) => rpc(u, 'media_order', {p_package: 'plus2', p_period: 'month', p_agree: true, ...o});
-  fails(await buy({p_agree: false}), 'agreement_required'); fails(await buy({p_package: 'free'}), 'invalid_package');
-  const order = must(await buy()); assert.equal((await storage(u)).extra, 2e9);
-  must(await buy({p_package: 'plus5', p_period: 'year', p_replaces: order})); assert.equal((await storage(u)).extra, 5e9);
-  const s = await storage(u); assert.equal(s.orders.filter(o => o.active).length, 1); assert.equal(s.orders.find(o => o.active).price_cents, 1999);
-  must(await rpc(u, 'media_cancel_order', {p_id: s.orders.find(o => o.active).id})); assert.equal((await storage(u)).extra, 5e9); // until the end of the period
-  fill(u, 0, 'starter'); must(await send(u)); // fits only because of the package
-  must(await rpc(await admin(), 'admin_media_package', {p_user: u.id, p_package: null}));
-  assert.equal((await storage(u)).extra, 0); fails(await send(u), 'storage_full'); assert.ok((await get(u, id)).ok); must(await rpc(u, 'media_remove', {p_ids: [id]}));
-  sql(`delete from public.subscriptions where user_id = '${u.id}'`); fails(await buy(), 'plan_required'); assert.equal((await storage(u)).photos, 2);
-  sql('update media.settings set packages_open = false'); fails(await buy(), 'packages_closed'); assert.throws(() => sql('update media.package_orders set simulated = false'));
-});
-
 test('marketplace: a photograph is seen only while its listing is approved, and new photographs are reviewed again', async () => {
   const [a, b] = [await member(), await member()], c = await admin();
   sql(`insert into market.sellers (user_id, public_name, trader_status) values ('${a.id}', 'S${a.id.slice(0, 8)}', 'private'), ('${b.id}', 'B${b.id.slice(0, 8)}', 'private')`);
@@ -220,7 +195,7 @@ test('marketplace: a photograph is seen only while its listing is approved, and 
 
 test('the administrator changes limits within safe bounds; members cannot, and every change is recorded', async () => {
   const c = await admin(), u = await member();
-  for (const [fn, args] of [['admin_media'], ['admin_media_settings', {p: {uploads_open: true}}], ['admin_media_package', {p_user: u.id, p_package: 'plus25'}]]) fails(await rpc(u, fn, args), 'admin_requires_role_and_mfa');
+  for (const [fn, args] of [['admin_media'], ['admin_media_settings', {p: {uploads_open: true}}]]) fails(await rpc(u, fn, args), 'admin_requires_role_and_mfa');
   for (const p of [{}, {id: 2}, {unknown: 1}, {global_cap_bytes: 950000000}, {uploads_open: null}, {spend_cap_micro: -1}]) fails(await rpc(c, 'admin_media_settings', {p}), 'invalid_setting');
   must(await rpc(c, 'admin_media_settings', {p: {uploads_open: false, global_cap_bytes: 500000000}}));
   const d = must(await rpc(c, 'admin_media')); assert.deepEqual([d.settings.uploads_open, d.settings.global_cap_bytes, d.settings.sync_open], [false, 500000000, true]);

@@ -145,17 +145,11 @@ function syncCard(consented) {
       }))));
 }
 
-async function planCard() {
-  const [plans, subs, passes, credits] = await Promise.all([
-    select('plans?select=*&order=monthly_cents'), select('subscriptions?select=plan_id'), select('discovery_passes?select=expires_at'), rpc('my_credits')]);
-  const plan = plans.find(p => p.id === subs[0]?.plan_id)?.name, test = subs[0] ? [' (δοκιμαστικό)', ' (test)'] : ['', ''];
-  return card(['Πλάνο και credits', 'Plan and credits'],
-    para(`Credits: ${credits}. Πλάνο: ${plan ?? 'Δωρεάν'}${test[0]}.`, `Credits: ${credits}. Plan: ${plan ?? 'Free'}${test[1]}.`),
-    el('ul', {}, ...plans.map(p => span([`${p.name}: ${euro(p.monthly_cents)} τον μήνα, ${euro(p.annual_cents)} τον χρόνο, ${p.monthly_credits} credits τον μήνα`,
-      `${p.name}: ${euro(p.monthly_cents, 'en-IE')} a month, ${euro(p.annual_cents, 'en-IE')} a year, ${p.monthly_credits} credits a month`], 'li'))),
-    para('Δεν γίνονται πληρωμές ούτε αυτόματες χρεώσεις. Τα credits δεν αγοράζουν ακόμα κάποια υπηρεσία.', 'No payments and no automatic charges. Credits do not buy any service yet.', {className: 'muted'}),
-    passes[0] ? para('Discovery Pass: λήγει ' + new Date(passes[0].expires_at).toLocaleString('el-GR') + '.', 'Discovery Pass: ends ' + new Date(passes[0].expires_at).toLocaleString('en-GB') + '.')
-      : button(['Ενεργοποίηση Discovery Pass (7 ημέρες, 3 credits)', 'Start the Discovery Pass (7 days, 3 credits)'], run(async () => { await rpc('start_discovery_pass'); say(['Το Discovery Pass ενεργοποιήθηκε.', 'The Discovery Pass is active.']); await render(); })));
+function freeCard() {
+  return card(['Δωρεάν πρόσβαση', 'Free access'],
+    para('Όλοι οι λογαριασμοί έχουν τα ίδια δωρεάν εργαλεία. Δεν υπάρχουν συνδρομές, πληρωμές ή δοκιμαστική περίοδος.', 'All accounts have the same free tools. There are no subscriptions, payments or trial periods.'),
+    para('Για να μένουν δωρεάν, ισχύουν όρια χρήσης.' + (FEATURES.media ? ' Τον χώρο σου για φωτογραφίες τον βλέπεις στη σελίδα Χώρος και Συγχρονισμός.' : ''), 'Limits of use keep them free.' + (FEATURES.media ? ' Your space for photos is on the Storage and Synchronisation page.' : '')),
+    para('Αν είχες παλιό δοκιμαστικό πλάνο, το ιστορικό του υπάρχει στη λήψη των δεδομένων σου.', 'If you had an old test plan, its history is in the download of your data.', {className: 'muted'}));
 }
 
 function securityCard() {
@@ -265,11 +259,11 @@ async function render() {
   if (needsMfa(s)) return show([head, card(['Δεύτερος παράγοντας', 'Second factor'], codeForm(s.user.factors[0].id, render))]);
   const local = () => [head, meta().conflicts.length && meta().userId === s.user.id ? conflictCard(meta()) : null];
   try {
+    // Tables answer an ended session or a missing second factor with an empty list. This call answers with the reason.
     const [consents, profiles] = await Promise.all([
-      select('consents?select=purpose,granted&order=id.desc'), select('profiles?select=display_name')]);
+      select('consents?select=purpose,granted&order=id.desc'), select('profiles?select=display_name'), rpc('my_credits')]);
     const current = p => consents.find(c => c.purpose === p)?.granted === true;
-    const plan = await planCard();
-    show([...local(), syncCard(current('cloud_storage')), plan, FEATURES.media && current('cloud_storage') && meta().userId === s.user.id ? photoCard() : null, securityCard(), privacyCard(profiles[0], current('marketing_email'))]);
+    show([...local(), syncCard(current('cloud_storage')), freeCard(), FEATURES.media && current('cloud_storage') && meta().userId === s.user.id ? photoCard() : null, securityCard(), privacyCard(profiles[0], current('marketing_email'))]);
   } catch (e) {
     // The second factor was added on another device after this one signed in.
     if (e.code === 'mfa_required' && !needsMfa()) {

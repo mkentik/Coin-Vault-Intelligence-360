@@ -90,7 +90,7 @@ test('every internal link on every page opens a page with a heading', () => with
     assert.ok(await page.locator('h1').count() >= 1, href);
   }
   await page.goto(site.origin + '/');
-  for (const name of ['Αρχική', 'Εγκυκλοπαίδεια', 'Blog', 'Βιβλία', 'Κοινότητα', 'Marketplace', 'Συνδρομές', 'Η συλλογή μου']) {
+  for (const name of ['Αρχική', 'Εγκυκλοπαίδεια', 'Blog', 'Βιβλία', 'Κοινότητα', 'Marketplace', 'Δωρεάν πρόσβαση', 'Η συλλογή μου']) {
     await page.locator('nav').getByRole('link', {name}).click();
     assert.equal(await page.locator('nav [aria-current="page"]').textContent(), name);
   }
