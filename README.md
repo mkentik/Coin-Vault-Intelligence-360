@@ -1,12 +1,14 @@
-# Coin-Vault-Intelligence-360
-Collectors World ,Marketplace and more
+# CollectVista 360
+Your World of Collectibles
+
+Formerly CoinVault Intelligence 360. The existing repository, Worker URLs, storage keys, authentication configuration and backup formats retain their legacy technical names for compatibility. No trademark registration is claimed.
 
 
 ---
 
 > **Branch `phase2-auth-vault` (V6.1):** λογαριασμοί και cloud συλλογή με Supabase, σε δοκιμή. Δες `docs/PHASE2-REPORT.md`, `docs/PHASE2-STAGING.md` και `docs/FEATURE-INVENTORY.md`. Το κείμενο παρακάτω περιγράφει το Phase 1.
 
-# CoinVault Intelligence V6.0 — Phase 1 / Alpha
+# CollectVista 360 V6.0 — Phase 1 / Alpha
 
 Browser & PWA first. Ελληνική, responsive ιστοσελίδα, δωρεάν εκπαιδευτικό περιεχόμενο, Captain Collector, βιβλίο και πραγματικό local-only Collection Vault. Δεν είναι ακόμη δημόσια εμπορική υπηρεσία. Δεν περιλαμβάνει backend, online συνδρομές, AI ή ενεργό marketplace.
 
@@ -35,7 +37,7 @@ Supabase Free προβλέπεται για Phase 2 (δεν είναι συνδ�
 - 13 σελίδες, με αρχική, εγκυκλοπαίδεια βασικών κατηγοριών, blog τεσσάρων αρχικών άρθρων, βιβλίο, κοινότητα, marketplace preview, τιμές και privacy notice.
 - Πραγματικό τοπικό Vault (έως 1.000 εγγραφές), κόστος/χειροκίνητη αξία, εισαγωγή/εξαγωγή JSON και υπολογιστής πώλησης πριν φόρους.
 - PWA manifest, offline shell precache, responsive layout και noindex μέχρι έγκριση.
-- Σύνδεσμοι προς Facebook, TikTok, Instagram και Gumroad — χωρίς αυτόματη εισαγωγή, διαφημιστικά trackers ή λήψη πληρωμής εντός CoinVault.
+- Σύνδεσμοι προς Facebook, TikTok, Instagram και Gumroad — χωρίς αυτόματη εισαγωγή, διαφημιστικά trackers ή λήψη πληρωμής εντός CollectVista 360.
 - Το εξώφυλλο βιβλίου είναι ενδεικτικό πρωτότυπο τυπογραφικό σχέδιο, όχι το πραγματικό εξώφυλλο.
 
 ## Περιορισμοί

@@ -82,7 +82,7 @@ export async function signOut() {
 }
 export async function changePassword(password) { await request('/auth/v1/user', {method: 'PUT', token: await token(), body: {password}}); }
 export async function enrollTotp() {
-  return request('/auth/v1/factors', {method: 'POST', token: await token(), body: {factor_type: 'totp', friendly_name: 'CoinVault ' + Date.now()}});
+  return request('/auth/v1/factors', {method: 'POST', token: await token(), body: {factor_type: 'totp', friendly_name: 'CollectVista 360 ' + Date.now()}});
 }
 export async function verifyTotp(factorId, code) {
   const t = await token();
