@@ -5,7 +5,7 @@ import {resolve} from './sync.mjs';
 import {el, span, button, card, field, download} from './ui.mjs';
 import {L, put} from './i18n.mjs';
 import * as photos from './photos.mjs';
-import {photoPanel} from './photos-ui.js';
+import {photoPanel, sendNew} from './photos-ui.js';
 import {category, fieldsFor} from './categories.mjs';
 import {FEATURES, SIGNUP_OPEN, TERMS_VERSION} from './config.mjs';
 import {captcha} from './turnstile.mjs';
@@ -220,6 +220,7 @@ async function leave() {
   say(['Αποσυνδέθηκες.', 'You signed out.']); await render();
 }
 
+if (FEATURES.media) sendNew(say, () => say(['Η φωτογραφία ανέβηκε.', 'The photo was uploaded.']));
 function photoCard() {
   return card(['Φωτογραφία προφίλ', 'Profile photo'], para('Τη βλέπεις μόνο εσύ. Μία νέα φωτογραφία αντικαθιστά την παλιά.', 'Only you see it. A new photo replaces the old one.'),
     photoPanel({module: 'profile', ref: '', roles: ['profile'], cloud: true}),

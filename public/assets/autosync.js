@@ -2,7 +2,7 @@
 import {configured, session, sync, message, meta} from './cloud.mjs';
 import {put} from './i18n.mjs';
 import {FEATURES} from './config.mjs';
-import {syncPhotos, waiting} from './photos.mjs';
+import {syncPhotos, waiting, unsent} from './photos.mjs';
 const out = document.getElementById('cloud-status');
 let timer, later;
 async function run() {
@@ -22,7 +22,7 @@ async function sendPhotos() {
 }
 const soon = () => { clearTimeout(timer); timer = setTimeout(run, 800); };
 window.addEventListener('vault:changed', soon);
-if (FEATURES.media) window.addEventListener('photos:changed', async () => { if (session() && (await waiting()).some(a => a.state === 'pending' && !a.tries)) soon(); });
+if (FEATURES.media) window.addEventListener('photos:changed', async () => { if (session() && await unsent()) soon(); });
 window.addEventListener('online', soon);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') soon(); });
 run();

@@ -112,7 +112,8 @@ export async function remove(ids) {
 export async function prune(refs) { await remove((await list('vault')).filter(a => refs.includes(a.ref)).map(a => a.id)); }
 export async function send(ids) { for (const a of await all()) if (ids.includes(a.id) && ['local', 'pending', 'failed'].includes(a.state)) await save({...a, state: 'pending', tries: 0, next: 0, error: null}); changed(); }
 export async function waiting() { return (await all()).filter(a => mine(a) && ['pending', 'failed', 'local'].includes(a.state)); }
-export async function unsent() { return (await all()).some(a => mine(a) && a.state === 'removing'); } // deletions the cloud has not heard of
+// Something new that the cloud has not heard of: a photograph that was never tried, or a deletion.
+export async function unsent() { return (await all()).some(a => mine(a) && ['removing', 'pending'].includes(a.state) && !a.tries); }
 // Signing out or changing account: no private photograph stays behind.
 export async function forget() { await tx(['assets', 'blobs', 'state'], 'readwrite', (a, b, s) => { a.clear(); b.clear(); s.clear(); }); changed(); }
 // Copies that the cloud also has. They are fetched again when they are opened.
@@ -181,8 +182,12 @@ export function syncPhotos({manual = false} = {}) {
       const every = await all();
       await erase(every.filter(a => a.owner && a.owner !== user).map(a => a.id)); // another account used this device
       for (const a of every) if (a.owner === null) await save({...a, owner: user});
-      const gone = every.filter(a => a.state === 'removing' && a.owner === user).map(a => a.id);
-      if (gone.length) { await rpc('media_remove', {p_ids: gone.slice(0, 500)}); await erase(gone.slice(0, 500)); sweep().catch(() => {}); }
+      const gone = every.filter(a => a.state === 'removing' && a.owner === user).slice(0, 500).map(a => a.id);
+      if (gone.length) {
+        for (const a of every) if (gone.includes(a.id)) await save({...a, tries: a.tries + 1}); // tried: a failure waits for the next synchronisation
+        await rpc('media_remove', {p_ids: gone});
+        await erase(gone); sweep().catch(() => {});
+      }
       await pull(user);
       for (const a of (await all()).filter(a => a.owner === user && a.state === 'pending' && (manual || a.next <= Date.now())).sort((x, y) => x.at < y.at ? -1 : 1)) {
         try {

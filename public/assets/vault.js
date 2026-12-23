@@ -78,7 +78,7 @@ const searchable = r => {
   return [r.name, c.el, c.en, ...described(r).flatMap(d => [d.value].flat())].join(' ').toLocaleLowerCase('el');
 };
 // Photographs live outside the item: the first one shows on the card, the panel opens on request.
-const open = new Set(), firsts = new Map();
+const open = new Set(), firsts = new Map(), panels = new Map();
 const linked = () => configured && !!session() && meta().userId === session()?.user.id;
 async function loadFirsts() {
   if (!FEATURES.media) return;
@@ -93,8 +93,13 @@ function summary(n) {
 function photoRow(r) {
   const box = node('div'), image = node('span'), button = node('button'), place = node('div');
   box.dataset.photos = r.id; box.className = 'photo-row'; button.type = 'button'; box.append(image, button);
-  const fill = () => place.replaceChildren(...(open.has(r.id) ? [photoPanel({module: 'vault', ref: r.id, roles: ['front', 'reverse', 'edge', 'certificate', 'detail'], cloud: linked(), open: !firsts.has(r.id)})] : []));
-  button.addEventListener('click', () => { if (!open.delete(r.id)) open.add(r.id); summary(box); fill(); });
+  // The panel survives a new drawing of the list: a photograph that is being chosen must not be lost when a sync ends.
+  const panel = () => {
+    const cloud = linked(), old = panels.get(r.id); if (old?.cloud === cloud) return old.panel;
+    const made = photoPanel({module: 'vault', ref: r.id, roles: ['front', 'reverse', 'edge', 'certificate', 'detail'], cloud, open: !firsts.has(r.id)}); panels.set(r.id, {cloud, panel: made}); return made;
+  };
+  const fill = () => place.replaceChildren(...(open.has(r.id) ? [panel()] : []));
+  button.addEventListener('click', () => { if (open.delete(r.id)) panels.delete(r.id); else open.add(r.id); summary(box); fill(); });
   summary(box); fill(); return [box, place];
 }
 function card(r) {
@@ -106,7 +111,8 @@ function card(r) {
   result.append(node('span', ['Κέρδος / ζημία ', 'Profit / loss ']), signed(gain(r)));
   a.append(node('small', [c.el, c.en]), node('h3', r.name), money, result, list);
   if (r.notes) a.append(node('p', r.notes));
-  if (FEATURES.media) a.append(...photoRow(r));
+  const [photo, panel] = FEATURES.media ? photoRow(r) : [];
+  if (photo) a.append(photo);
   const change = node('button', ['Επεξεργασία', 'Edit']); change.addEventListener('click', () => start(r));
   const del = node('button', ['Διαγραφή', 'Delete']);
   del.addEventListener('click', () => {
@@ -114,6 +120,7 @@ function card(r) {
     try { save(rows.filter(x => x.id !== r.id)); if (FEATURES.media) photos.prune([r.id]).catch(report); if (edit === r.id) reset(); say('Διαγράφηκε.', 'Deleted.'); } catch (e) { report(e); }
   });
   actions.className = 'actions'; actions.append(change, del); a.append(actions);
+  if (panel) a.append(panel); // last, so that its buttons are not mistaken for those of the item
   return a;
 }
 function render() {

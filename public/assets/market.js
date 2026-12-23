@@ -6,7 +6,7 @@ import {el, span, button, card, field, announce, yearText} from './ui.mjs';
 import {L, put, translate} from './i18n.mjs';
 import {FEATURES} from './config.mjs';
 import * as photos from './photos.mjs';
-import {photoPanel, gallery, ROLES} from './photos-ui.js';
+import {photoPanel, gallery, sendNew, ROLES} from './photos-ui.js';
 
 const root = document.getElementById('market');
 const status = document.getElementById('market-status');
@@ -117,14 +117,7 @@ function listingPhotos(l) {
     before: () => confirm(l.status === 'published' ? L('Η αγγελία θα κρυφτεί μέχρι να εγκρίνει ο διαχειριστής τη νέα φωτογραφία. Οι ανοιχτές προσφορές κλείνουν. Να συνεχίσω;', 'The listing will be hidden until the administrator approves the new photo. Open offers close. Continue?')
       : L('Να δημοσιευτεί αυτό το αντίγραφο στην αγγελία μετά από έγκριση;', 'Publish this copy on the listing after approval?'))}));
 }
-let sending = false;
-async function sendPhotos() {
-  if (sending || !(await photos.waiting()).some(a => a.state === 'pending' && !a.tries) && !(await removing())) return;
-  sending = true;
-  try { const r = await photos.syncPhotos({manual: true}); if (r.state !== 'ok') say(message(r.state)); else if (r.sent) { say(['Η φωτογραφία ανέβηκε και περιμένει έγκριση.', 'The photo was uploaded and waits for approval.']); await draw(); } } finally { sending = false; }
-}
-const removing = () => photos.unsent();
-if (FEATURES.media) window.addEventListener('photos:changed', () => run(sendPhotos)());
+if (FEATURES.media) sendNew(say, async () => { say(['Η φωτογραφία ανέβηκε και περιμένει έγκριση.', 'The photo was uploaded and waits for approval.']); await draw(); });
 
 // ---------- own listings ----------
 function sellForm(l) {

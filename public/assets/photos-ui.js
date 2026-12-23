@@ -92,6 +92,17 @@ export function photoPanel(o) {
   setTimeout(() => window.addEventListener('photos:changed', listen)); draw(); return box;
 }
 
+// For pages without the automatic synchronisation of the collection: a new or deleted photograph is sent at once.
+export function sendNew(say, done) {
+  let busy = false;
+  window.addEventListener('photos:changed', async () => {
+    try {
+      if (busy || !(await photos.unsent())) return;
+      busy = true; const r = await photos.syncPhotos({manual: true}); if (r.state !== 'ok') say(message(r.state)); else if (r.sent) await done?.();
+    } catch (e) { say(message(e.code ?? e.message)); } finally { busy = false; }
+  });
+}
+
 // The first photographs of a listing that this member may see. Nothing of others is kept on the device.
 export const gallery = (list, words) => list.length ? el('ul', {className: 'photos'}, ...list.map(a => el('li', {}, el('button', {type: 'button', className: 'tile', onclick: () => viewer(() => photos.remote(a.id, 'hd'), [`${words}, ${ROLES[a.role][0]}`, `${words}, ${ROLES[a.role][1]}`])},
   picture(() => photos.remote(a.id, 'thumb'), [`${words}, ${ROLES[a.role][0]}`, `${words}, ${ROLES[a.role][1]}`], a.width, a.height)), span(ROLES[a.role])))) : null;
