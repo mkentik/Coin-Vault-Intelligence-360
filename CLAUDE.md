@@ -1,4 +1,6 @@
-# CoinVault Intelligence V6.0 – Claude Code development instructions
+# CollectVista 360 V6.0 – Claude Code development instructions
+
+Brand: CollectVista 360; tagline: Your World of Collectibles. Keep existing technical identifiers, URLs, storage keys, backup formats and account data for backwards compatibility. Do not claim trademark registration.
 
 ## Mission
 Build an original Greek-first, multilingual-ready collector platform: public website, knowledge, editorial content, the Captain Collector community, local/cloud vault, evidence-based valuation, verified marketplace and paid AI tools. Browser/PWA first; Android second; Apple/iOS native last. Preserve the existing repository. The approved price direction is €2.99 / €4.99 / €8.99 / €19.99 monthly. The proposed annual prices and entitlement limits are in docs/V6-SCOPE-AND-GATES.md; not contractual until verified and approved.
@@ -12,7 +14,7 @@ Build an original Greek-first, multilingual-ready collector platform: public web
 - Each phase: inspect, propose changes, implement, run targeted and regression tests, review errors, record limitations, state costs, provide release notes and stop for review. Avoid premature rewrites and unnecessary dependencies. Use UTC for server event timestamps, ISO currency amounts and integer minor units for financial ledgers.
 
 ## Phase 0 – baseline existing repository
-Identify whether there is an existing CoinVault application. Map this starter's compatible pieces, keep its existing features and save a recovery point. If it is a separate blank repository, install this starter as-is. Report discrepancies with the V6 research and earlier V3 specifications. Never invent the previously agreed feature list; ask for the reports if unavailable.
+Identify whether there is an existing CollectVista 360 (formerly CoinVault Intelligence) application. Map this starter's compatible pieces, keep its existing features and save a recovery point. If it is a separate blank repository, install this starter as-is. Report discrepancies with the V6 research and earlier V3 specifications. Never invent the previously agreed feature list; ask for the reports if unavailable.
 
 ## Phase 1 – static web, local Vault and iPad preview
 Build and test this package. Verify each navigation link, exact external URL, accessible controls, data entry/edit/delete/filter/export/import, corrupted backup rejection, offline installation/update and data persistence on iPad Safari; check Chrome Android and desktop. No remote AI/API requests; no credentials; no real payments. Do not publish without approval. Use Cloudflare static assets if requested and confirmed. Ask owner for authentic book cover, article author review, brand assets and actual existing repo details only if necessary. Stop after acceptance.

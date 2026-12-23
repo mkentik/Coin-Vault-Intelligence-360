@@ -61,7 +61,7 @@ def body(cloud,plans,categories,book_url,link,grid,journal,socials):
         +t('Ο οδηγός του Captain Collector, του Μάνου Κεντικελένη, για τις χρυσές λίρες.','The guide to gold sovereigns by Manos Kentikelenis, Captain Collector.','p')
         +'<ul class="chips">'+chips+'</ul>'+t('Από €1,99. Η ισχύουσα τιμή εμφανίζεται στο Gumroad.','From €1.99. The current price is shown on Gumroad.','p')
         +link(book_url,('Αγορά μέσω Gumroad','Buy on Gumroad'),True,True)+'</div></div></section>')
-    news=('<section><div class="w"><h2>CoinVault Journal</h2>'+grid(journal)+'<p><a class="btn" href="/knowledge/">'+t('Άνοιξε την εγκυκλοπαίδεια','Open the encyclopedia')+'</a></p></div></section>')
+    news=('<section><div class="w"><h2>CollectVista 360 Journal</h2>'+grid(journal)+'<p><a class="btn" href="/knowledge/">'+t('Άνοιξε την εγκυκλοπαίδεια','Open the encyclopedia')+'</a></p></div></section>')
     community=('<section class="band"><div class="w">'+t('Η κοινότητα Captain Collector','The Captain Collector community','h2')
         +t('Μοιράσου την ιστορία ενός αντικειμένου και ρώτησε άλλους συλλέκτες.','Share the story of a piece and ask other collectors.','p')+socials+'</div></section>')
     return hero+features+ai+market+pricing+book+news+community
