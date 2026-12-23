@@ -19,3 +19,4 @@
 .scroll{overflow-x:auto}
 .scroll table{border-collapse:collapse;width:100%}
 .scroll th,.scroll td{text-align:left;padding:.35rem .6rem .35rem 0;border-bottom:1px solid #8884;vertical-align:top}
+#ai-status:empty{display:none}

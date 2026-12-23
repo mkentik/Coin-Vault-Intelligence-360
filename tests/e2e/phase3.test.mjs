@@ -73,6 +73,8 @@ async function login(page, user) {
   await button(page, 'Σύνδεση').click();
   await button(page, 'Αποσύνδεση').waitFor();
 }
+// SHOTS=<folder> also saves screenshots for the owner.
+const shot = (page, name) => process.env.SHOTS && page.screenshot({path: join(process.env.SHOTS, name + '.png'), fullPage: true});
 const submit = async (page, text) => {
   await page.getByLabel('Περιγραφή του αντικειμένου').fill(text);
   await button(page, 'Αποστολή δοκιμής').click();
@@ -105,7 +107,7 @@ run('the admin turns spending on, the user gets a simulated answer and the dashb
   await admin.locator('#admin-status').filter({hasText: 'Η AI δαπάνη είναι ενεργή'}).waitFor();
 
   const user = await createUser('ai2');
-  const page = await device();
+  const page = await device({serviceWorkers: 'block', ...devices['iPad (gen 7)']});
   await login(page, user);
   await go(page, '/ai/');
   await button(page, 'Έναρξη Discovery Pass').click();
@@ -113,11 +115,13 @@ run('the admin turns spending on, the user gets a simulated answer and the dashb
   await submit(page, 'χρυσή λίρα');
   await page.locator('#ai-result').filter({hasText: 'ΠΡΟΣΟΜΟΙΩΣΗ'}).waitFor();
   await page.locator('#ai').filter({hasText: 'Credits: 2'}).waitFor();
+  await shot(page, 'phase3-ai-tools');
 
   await go(admin, '/admin/');
   const spend = admin.locator('#admin-spend');
   await spend.filter({hasText: 'Εξωτερική δαπάνη: 0,0000 €'}).waitFor();
   await admin.locator('#admin-margin').filter({hasText: 'Starter'}).waitFor();
+  await shot(admin, 'phase3-admin');
   const starter = admin.locator('#admin-plans form').first();
   await starter.getByLabel('Credits τον μήνα').fill('16');
   await starter.getByRole('button', {name: 'Αποθήκευση'}).click();

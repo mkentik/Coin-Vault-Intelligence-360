@@ -181,7 +181,7 @@ export const MESSAGES = {
   too_many_changes: ['Πάρα πολλές αλλαγές συγκατάθεσης. Επικοινώνησε με τον διαχειριστή.', 'Too many consent changes. Contact the administrator.'],
   insufficient_credits: ['Δεν έχεις αρκετά credits.', 'You do not have enough credits.'],
   trial_expired: ['Το Discovery Pass έληξε.', 'The Discovery Pass has expired.'],
-  no_entitlement: ['Χρειάζεται Discovery Pass ή πλάνο.', 'You need a Discovery Pass or a plan.'],
+  no_entitlement: ['Πρέπει να έχεις Discovery Pass ή πλάνο.', 'You need a Discovery Pass or a plan.'],
   advanced_not_permitted: ['Το προηγμένο μοντέλο δεν περιλαμβάνεται στο πλάνο σου.', 'The advanced model is not included in your plan.'],
   request_in_flight: ['Ένα αίτημά σου τρέχει ήδη. Περίμενε να τελειώσει.', 'One of your requests is still running. Wait for it to finish.'],
   previous_attempt_failed: ['Η προηγούμενη προσπάθεια απέτυχε. Στείλε ξανά.', 'The previous attempt failed. Send it again.'],
