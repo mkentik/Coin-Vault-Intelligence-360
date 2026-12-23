@@ -1,4 +1,5 @@
 // Marketplace part of the admin page: open or close, review listings, marks, reports.
+import {gallery} from './photos-ui.js';
 import {rpc} from './cloud.mjs';
 import {el, span, button, card, field, yearText} from './ui.mjs';
 import {put} from './i18n.mjs';
@@ -19,7 +20,7 @@ async function openPermit(l) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-function row(l, {run, say, render}) {
+function row(l, {run, say, render, pictures = []}) {
   const [noteL, note] = field(['Λόγος (τον βλέπει ο πωλητής)', 'Reason (the seller sees it)'], {maxLength: 500});
   const checked = el('input', {type: 'checkbox'});
   const decide = (action, words, done) => button(words, run(async () => {
@@ -27,7 +28,7 @@ function row(l, {run, say, render}) {
   }), action === 'approve' ? 'primary' : 'danger');
   const [idL, identity] = pick(['Δοκιμαστική ένδειξη ταυτότητας', 'Test mark: identity'], [['unverified', 'Δεν ελέγχθηκε', 'Not checked'], ['verified', 'Ελέγχθηκε', 'Checked']], l.identity);
   const [posL, possession] = pick(['Δοκιμαστική ένδειξη κατοχής', 'Test mark: possession'], [['unproven', 'Δεν αποδείχθηκε', 'Not proven'], ['reviewed', 'Ελέγχθηκε', 'Checked']], l.possession);
-  return el('article', {className: 'card'}, span(STATUS[l.status], 'strong'), el('h3', {textContent: l.title}),
+  return el('article', {className: 'card'}, span(STATUS[l.status], 'strong'), el('h3', {textContent: l.title}), gallery(pictures.filter(p => p.ref === l.id), l.title),
     span([`${euro(l.asking_cents, 'el-GR')} · ${l.category} · ${yearText(l.made_year)[0]} · ${l.seller}`, `${euro(l.asking_cents, 'en-IE')} · ${l.category} · ${yearText(l.made_year)[1]} · ${l.seller}`], 'p'),
     ...[l.condition, l.description, l.certificate].filter(Boolean).map(t => el('p', {textContent: t, className: 'plain'})),
     ...l.flags.map(f => put(el('p', {className: 'note danger'}), FLAGS[f] ?? [f, f])),

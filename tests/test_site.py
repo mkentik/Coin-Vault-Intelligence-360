@@ -15,11 +15,11 @@ class Links(HTMLParser):
 # A build with accounts has /valuation/, /terms/ and /privacy-policy/. The AI and marketplace tests have their own switches.
 CONFIG=(ROOT/'assets'/'config.mjs').read_text()
 CLOUD='SUPABASE_URL="https' in CONFIG
-AI,MARKET=('"ai": true' in CONFIG),('"market": true' in CONFIG)
-EXTRA=3*CLOUD+AI+MARKET
+AI,MARKET,MEDIA=(f'"{k}": true' in CONFIG for k in ('ai','market','media'))
+EXTRA=3*CLOUD+AI+MARKET+MEDIA
 class Site(unittest.TestCase):
     def test_links(self):
-        pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),15+EXTRA);self.assertEqual((ROOT/'market'/'index.html').exists(),MARKET);self.assertEqual((ROOT/'ai'/'index.html').exists(),AI);self.assertEqual((ROOT/'valuation'/'index.html').exists(),CLOUD)
+        pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),15+EXTRA);self.assertEqual((ROOT/'market'/'index.html').exists(),MARKET);self.assertEqual((ROOT/'storage'/'index.html').exists(),MEDIA);self.assertEqual((ROOT/'ai'/'index.html').exists(),AI);self.assertEqual((ROOT/'valuation'/'index.html').exists(),CLOUD)
         all_links=set()
         for p in pages:
             html=p.read_text();self.assertIn('noindex',html)
@@ -34,7 +34,7 @@ class Site(unittest.TestCase):
             self.assertIn(url,all_links)
     def test_precache(self):
         m=re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text())
-        paths=json.loads(m.group(1));self.assertEqual(len(paths),68+EXTRA)
+        paths=json.loads(m.group(1));self.assertEqual(len(paths),76+EXTRA)
         class Quiet(SimpleHTTPRequestHandler):
             def log_message(self,*args):pass
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))

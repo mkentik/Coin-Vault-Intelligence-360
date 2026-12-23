@@ -2,6 +2,10 @@ import {MAX_ITEMS, item, decode, encode, totals, profit} from './model.mjs';
 import {category, fieldsFor} from './categories.mjs';
 import {metalValue, caratValue, comparables, gain} from './valuation.mjs';
 import {L, put} from './i18n.mjs';
+import {FEATURES} from './config.mjs';
+import {configured, session, meta, MESSAGES} from './cloud.mjs';
+import * as photos from './photos.mjs';
+import {photoPanel, picture, ROLES} from './photos-ui.js';
 const key = 'coinvault-alpha-v1';
 const $ = id => document.getElementById(id);
 const form = $('item-form');
@@ -9,7 +13,7 @@ const fmt = x => new Intl.NumberFormat(L('el-GR', 'en-IE'), {style: 'currency', 
 const signed = x => (x > 0 ? '+' : '') + fmt(x);
 let rows = [], edit = null, available = true;
 const say = (el, en) => put($('status'), en === undefined ? el : [el, en]);
-const report = e => e.en ? say(e.message, e.en) : say(e.message);
+const report = e => e.code && MESSAGES[e.code] ? say(...MESSAGES[e.code]) : e.en ? say(e.message, e.en) : say(e.message);
 function node(tag, text) { const n = document.createElement(tag); if (text !== undefined) put(n, text); return n; }
 
 function load() {
@@ -73,6 +77,26 @@ const searchable = r => {
   const c = category(r.category);
   return [r.name, c.el, c.en, ...described(r).flatMap(d => [d.value].flat())].join(' ').toLocaleLowerCase('el');
 };
+// Photographs live outside the item: the first one shows on the card, the panel opens on request.
+const open = new Set(), firsts = new Map();
+const linked = () => configured && !!session() && meta().userId === session()?.user.id;
+async function loadFirsts() {
+  if (!FEATURES.media) return;
+  try { const all = await photos.list('vault'); firsts.clear(); for (const a of all) { const f = firsts.get(a.ref) ?? {first: a, n: 0}; f.n++; if (a.role === 'front' && f.first.role !== 'front') f.first = a; firsts.set(a.ref, f); } } catch { return; }
+  for (const n of document.querySelectorAll('[data-photos]')) summary(n);
+}
+function summary(n) {
+  const f = firsts.get(n.dataset.photos), [image, button] = n.children;
+  put(button, [`Φωτογραφίες (${f?.n ?? 0})`, `Photos (${f?.n ?? 0})`]); button.setAttribute('aria-expanded', String(open.has(n.dataset.photos)));
+  if (image.dataset.id !== (f?.first.id ?? '')) { image.dataset.id = f?.first.id ?? ''; image.replaceChildren(...(f ? [picture(() => photos.blob(f.first, 'thumb'), ROLES[f.first.role], f.first.width, f.first.height)] : [])); }
+}
+function photoRow(r) {
+  const box = node('div'), image = node('span'), button = node('button'), place = node('div');
+  box.dataset.photos = r.id; box.className = 'photo-row'; button.type = 'button'; box.append(image, button);
+  const fill = () => place.replaceChildren(...(open.has(r.id) ? [photoPanel({module: 'vault', ref: r.id, roles: ['front', 'reverse', 'edge', 'certificate', 'detail'], cloud: linked(), open: !firsts.has(r.id)})] : []));
+  button.addEventListener('click', () => { if (!open.delete(r.id)) open.add(r.id); summary(box); fill(); });
+  summary(box); fill(); return [box, place];
+}
 function card(r) {
   const c = category(r.category), a = node('article'), actions = node('div'), list = node('ul');
   a.className = 'card'; list.className = 'details';
@@ -82,11 +106,12 @@ function card(r) {
   result.append(node('span', ['Κέρδος / ζημία ', 'Profit / loss ']), signed(gain(r)));
   a.append(node('small', [c.el, c.en]), node('h3', r.name), money, result, list);
   if (r.notes) a.append(node('p', r.notes));
+  if (FEATURES.media) a.append(...photoRow(r));
   const change = node('button', ['Επεξεργασία', 'Edit']); change.addEventListener('click', () => start(r));
   const del = node('button', ['Διαγραφή', 'Delete']);
   del.addEventListener('click', () => {
-    if (!confirm(L('Διαγραφή αυτού του αντικειμένου;', 'Delete this item?'))) return;
-    try { save(rows.filter(x => x.id !== r.id)); if (edit === r.id) reset(); say('Διαγράφηκε.', 'Deleted.'); } catch (e) { report(e); }
+    if (!confirm(firsts.has(r.id) ? L('Διαγραφή αυτού του αντικειμένου και των φωτογραφιών του;', 'Delete this item and its photos?') : L('Διαγραφή αυτού του αντικειμένου;', 'Delete this item?'))) return;
+    try { save(rows.filter(x => x.id !== r.id)); if (FEATURES.media) photos.prune([r.id]).catch(report); if (edit === r.id) reset(); say('Διαγράφηκε.', 'Deleted.'); } catch (e) { report(e); }
   });
   actions.className = 'actions'; actions.append(change, del); a.append(actions);
   return a;
@@ -130,7 +155,8 @@ $('import').addEventListener('change', async e => {
     if (f.size > 2 * 1024 * 1024) throw Object.assign(new Error('Μέγιστο μέγεθος 2MB.'), {en: 'Maximum size is 2MB.'});
     const next = decode(await f.text());
     if (!confirm(L(`Η εισαγωγή θα αντικαταστήσει ${rows.length} εγγραφές. Έχεις κρατήσει αντίγραφο;`, `The import will replace ${rows.length} records. Have you kept a backup?`))) return;
-    localStorage.setItem(key, encode(next)); available = true; rows = next; reset(); render(); changed();
+    const gone = rows.filter(r => !next.some(x => x.id === r.id)).map(r => r.id);
+    localStorage.setItem(key, encode(next)); available = true; rows = next; reset(); render(); if (FEATURES.media) await photos.prune(gone); changed();
     say(`Εισήχθησαν ${rows.length} εγγραφές.`, `${rows.length} records imported.`);
   } catch (err) {
     say('Η εισαγωγή απέτυχε: ' + err.message, 'Import failed: ' + (err.en ?? err.message));
@@ -138,7 +164,7 @@ $('import').addEventListener('change', async e => {
 });
 $('clear').addEventListener('click', () => {
   if (!confirm(L('Να διαγραφούν οριστικά όλα τα τοπικά αντικείμενα;', 'Permanently delete all local items?'))) return;
-  try { localStorage.removeItem(key); rows = []; available = true; reset(); render(); say('Διαγράφηκαν τα τοπικά δεδομένα.', 'Local data deleted.'); }
+  try { localStorage.removeItem(key); if (FEATURES.media) photos.forget().catch(report); rows = []; available = true; reset(); render(); say('Διαγράφηκαν τα τοπικά δεδομένα.', 'Local data deleted.'); }
   catch (e) { report(e); }
 });
 function calc() {
@@ -155,4 +181,5 @@ window.addEventListener('storage', e => {
 // Amounts are formatted for the chosen language.
 window.addEventListener('cv:lang', () => { render(); calc(); update(); });
 for (const id of ['sale', 'buy', 'fee', 'other']) $(id).addEventListener('input', calc);
-showFields(); render(); calc();
+window.addEventListener('photos:changed', loadFirsts);
+showFields(); render(); calc(); loadFirsts();

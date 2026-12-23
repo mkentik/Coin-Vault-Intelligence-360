@@ -24,16 +24,19 @@ class Flags(unittest.TestCase):
     def test_each_switch_works_alone(self):
         self.build(**BASE,ai=True);self.assertEqual((self.has('ai'),self.has('market')),(True,False))
         self.build(**BASE,market=True);self.assertEqual((self.has('ai'),self.has('market')),(False,True))
+        self.assertFalse(self.has('storage'));self.assertNotIn('blob:',(self.out/'_headers').read_text())
+        self.build(**BASE,media=True);self.assertTrue(self.has('storage'));self.assertIn("img-src 'self' data: blob:;",(self.out/'_headers').read_text())
+        self.build(**BASE);self.assertFalse(self.has('storage'));self.assertNotIn('blob:',(self.out/'_headers').read_text())
     def test_no_accounts_means_no_features(self):
         self.assertEqual(self.build(ai=True,market=True,signup=True).returncode,0)
-        for page in ('ai','market','valuation','terms','privacy-policy'):self.assertFalse(self.has(page),page)
+        for page in ('ai','market','storage','valuation','terms','privacy-policy'):self.assertFalse(self.has(page),page)
     def test_signup_stays_closed_without_check_or_final_texts(self):
         self.assertIn('needs a turnstileSiteKey',self.build(**BASE,signup=True).stderr)
         self.assertIn('legal texts are drafts',self.build(**BASE,signup=True,turnstileSiteKey=SITE_KEY).stderr)
         self.build(**BASE);self.assertIn('SIGNUP_OPEN = false',(self.out/'assets/config.mjs').read_text())
         self.assertNotIn('Δωρεάν εγγραφή',(self.out/'index.html').read_text())
     def test_bad_values_are_refused(self):
-        for bad in ({'ai':'true'},{'market':1},{'turnstileSiteKey':"x' https://evil.test"}):self.assertNotEqual(self.build(**BASE,**bad).returncode,0,bad)
+        for bad in ({'ai':'true'},{'media':1},{'market':1},{'turnstileSiteKey':"x' https://evil.test"}):self.assertNotEqual(self.build(**BASE,**bad).returncode,0,bad)
     def test_csp_opens_for_turnstile_only_with_a_key(self):
         self.build();before=(self.out/'_headers').read_text()
         self.build(**BASE,turnstileSiteKey=SITE_KEY);csp=(self.out/'_headers').read_text()

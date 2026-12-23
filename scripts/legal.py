@@ -6,7 +6,7 @@ TERMS_VERSION='terms-draft-1'
 BANNER=('Σχέδιο. Δεν ισχύει ακόμα. Πρέπει πρώτα να το ελέγξει δικηγόρος και να συμπληρωθούν όσα είναι μέσα σε αγκύλες.',
         'Draft. Not in force yet. A lawyer must check it first and everything in brackets must be filled in.')
 
-def terms(ai,market):
+def terms(ai,market,media=False):
     return [
     (('Ποιος παρέχει την υπηρεσία','Who provides the service'),[
         ('[Ονοματεπώνυμο ή επωνυμία, διεύθυνση, ΑΦΜ, email επικοινωνίας].','[Name or company name, address, tax number, contact email].')]),
@@ -24,7 +24,8 @@ def terms(ai,market):
     (('Η εκτίμηση δεν είναι πραγματογνωμοσύνη','An estimate is not an expert appraisal'),[
         ('Η εκτίμηση βασίζεται σε τιμές που γράφεις εσύ. Δεν πιστοποιεί γνησιότητα, κατάσταση ή αξία. Μην τη χρησιμοποιείς μόνη της για αγορά, πώληση, ασφάλιση ή φορολογική δήλωση.','The estimate uses prices that you type. It does not certify authenticity, condition or value. Do not rely on it alone to buy, sell, insure or file taxes.')]),
     (('Τα δεδομένα σου','Your data'),[
-        ('Η συλλογή που γράφεις είναι δική σου. Μας επιτρέπεις μόνο να την αποθηκεύουμε και να σου την εμφανίζουμε. Κράτα και δικό σου αντίγραφο με την «Εξαγωγή».','The collection you type is yours. You only allow us to store it and show it to you. Keep your own copy too, with "Export".')]),
+        ('Η συλλογή που γράφεις είναι δική σου. Μας επιτρέπεις μόνο να την αποθηκεύουμε και να σου την εμφανίζουμε. Κράτα και δικό σου αντίγραφο με την «Εξαγωγή».','The collection you type is yours. You only allow us to store it and show it to you. Keep your own copy too, with "Export".')]
+        +([('Φωτογραφίες: ανεβάζεις μόνο φωτογραφίες που έχεις δικαίωμα να χρησιμοποιείς. Όταν προσθέτεις φωτογραφία σε αγγελία, μας επιτρέπεις να δείξουμε εκείνο το αντίγραφο στα μέλη. Αν λήξει ή μικρύνει η συνδρομή, δεν διαγράφουμε φωτογραφίες. Σταματούν μόνο τα νέα ανεβάσματα.','Photos: upload only photos that you have the right to use. When you add a photo to a listing, you allow us to show that copy to members. If a plan ends or gets smaller, we do not delete photos. Only new uploads stop.')] if media else [])),
     (('Διακοπή και διαγραφή','Suspension and deletion'),[
         ('Διαγράφεις τον λογαριασμό σου όποτε θέλεις από τη σελίδα Λογαριασμός.','You can delete your account at any time on the Account page.'),
         ('Αν παραβείς τους όρους, αναστέλλουμε τον λογαριασμό και σου γράφουμε τον λόγο. Μπορείς να ζητήσεις να το ξαναδούμε στο [email επικοινωνίας]. Στην αναστολή έχεις ακόμα εξαγωγή των δεδομένων σου.','If you break the terms, we suspend the account and tell you why. You can ask us to look again at [contact email]. While suspended you can still export your data.'),
@@ -36,7 +37,7 @@ def terms(ai,market):
         ('Ισχύει το ελληνικό δίκαιο. Αν είσαι καταναλωτής σε άλλη χώρα της ΕΕ, κρατάς την προστασία της χώρας σου. [Τα αρμόδια δικαστήρια και τον φορέα επίλυσης διαφορών τα συμπληρώνει ο δικηγόρος].','Greek law applies. If you are a consumer in another EU country, you keep the protection of your country. [A lawyer completes the courts and the dispute body].')]),
     ]
 
-def privacy(ai,market,turnstile):
+def privacy(ai,market,turnstile,media=False):
     return [
     (('Ποιος είναι υπεύθυνος','Who is responsible'),[
         ('[Ονοματεπώνυμο ή επωνυμία, διεύθυνση, email για θέματα δεδομένων].','[Name or company name, address, email for data questions].')]),
@@ -46,6 +47,7 @@ def privacy(ai,market,turnstile):
         ('Ασφάλεια: ιστορικό ενεργειών του διαχειριστή, τεχνικά αρχεία σύνδεσης και κρυπτογραφικό αποτύπωμα της διεύθυνσης δικτύου στην εγγραφή. Σκοπός: προστασία από κατάχρηση. Νομική βάση: έννομο συμφέρον, άρθρο 6 παρ. 1 στοιχείο στ.','Security: a log of administrator actions, technical connection logs and a cryptographic fingerprint of the network address at sign-up. Purpose: protection from abuse. Legal basis: legitimate interest, Article 6(1)(f).'),
         ('Ενημερώσεις με email: μόνο αν το επιλέξεις. Νομική βάση: η συγκατάθεσή σου.','Email updates: only if you choose them. Legal basis: your consent.')]
         +([('Εργαλεία AI: το είδος, το κόστος και η απάντηση του αιτήματος. Δεν αποθηκεύουμε το κείμενο που γράφεις και δεν το στέλνουμε σε εξωτερικό μοντέλο. Νομική βάση: εκτέλεση σύμβασης.','AI tools: the type, cost and answer of the request. We do not store the text you type and we do not send it to an external model. Legal basis: performance of a contract.')] if ai else [])
+        +([('Φωτογραφίες: τα αρχεία χωρίς τοποθεσία και στοιχεία κάμερας, τι δείχνουν, το μέγεθος και πόσα ανεβάζεις και κατεβάζεις την ημέρα. Μένουν ιδιωτικές. Εξαίρεση είναι τα χωριστά αντίγραφα που προσθέτεις σε αγγελία: τα βλέπουν ο διαχειριστής και, μετά την έγκριση, τα μέλη. Νομική βάση: η συγκατάθεσή σου.','Photos: the files without location and camera details, what they show, their size and how much you upload and download each day. They stay private. The exception is the separate copies that you add to a listing: the administrator sees them and, after approval, members do. Legal basis: your consent.')] if media else [])
         +([('Δοκιμαστικό marketplace: δημόσιο όνομα, αγγελίες, προσφορές, μηνύματα, αναφορές και έγγραφα αδειών. Τα μέλη βλέπουν το δημόσιο όνομα και τις εγκεκριμένες αγγελίες. Τα έγγραφα τα βλέπει ο διαχειριστής και διαγράφονται μετά την απόφασή του. Νομική βάση: εκτέλεση σύμβασης.','Marketplace test: public name, listings, offers, messages, reports and permit documents. Members see the public name and approved listings. The administrator sees the documents and they are deleted after the decision. Legal basis: performance of a contract.')] if market else [])),
     (('Ποιος τα λαμβάνει','Who receives them'),[
         ('Supabase: βάση δεδομένων και σύνδεση μελών, με αποθήκευση στη Φρανκφούρτη. Cloudflare: φιλοξενία της σελίδας. [Υπηρεσία email: δεν έχει επιλεγεί]. Δεν πουλάμε δεδομένα και δεν έχουμε διαφημίσεις.','Supabase: database and sign-in, stored in Frankfurt. Cloudflare: hosting of the site. [Email service: not chosen yet]. We sell no data and show no ads.')]
