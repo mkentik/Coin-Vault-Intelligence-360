@@ -3,18 +3,19 @@
 ## Αυτόματα τεστ (τοπικό περιβάλλον, Chromium)
 
 - [x] Node: 30/30
-- [x] Python: 5/5
+- [x] Python: 6/6
 - [x] Βάση (ασφάλεια Phase 2 και μηχανισμός Phase 3): 53/53
 - [x] Browser (Phase 1, 2, 3): 47/47
 - [x] Ταυτόχρονα αιτήματα, ληγμένη δοκιμή, λίγα credits, timeout, μη εξουσιοδοτημένη πρόσβαση, εξάντληση ορίου
 - [x] Κανένα μυστικό κλειδί στα αρχεία του repository
 
-## Staging (δεν έχει γίνει)
+## Staging (έγινε 23/12/2026, δες PHASE3-STAGING-REPORT.md)
 
-- [ ] Migration `profit_protection` στη βάση coinvault-staging
-- [ ] Edge Function `ai` στο coinvault-staging
-- [ ] Νέο build του https://coinvault-staging.mkentik.workers.dev
-- [ ] Τα 4 αντικείμενα και τα 3 credits έμειναν ίδια
+- [x] Migration `profit_protection` στη βάση coinvault-staging
+- [x] Edge Function `ai` στο coinvault-staging
+- [x] Νέο build του https://coinvault-staging.mkentik.workers.dev
+- [x] Ίδια δεδομένα αμέσως μετά τη migration
+- [ ] Ίδια δεδομένα και μετά τα τεστ μέσω internet
 
 ## Χειροκίνητοι έλεγχοι στο iPad (μετά το staging)
 
