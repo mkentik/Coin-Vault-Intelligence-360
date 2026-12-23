@@ -96,7 +96,7 @@ function syncCard(consented) {
       }), 'danger')));
   if (n === null) return card(SYNC, put(el('p'), message('local-damaged')));
   if (!consented) return card(SYNC,
-    para('Με τη συγκατάθεσή σου, τα ονόματα, οι κατηγορίες, τα ποσά, οι σημειώσεις και τα στοιχεία κατηγορίας των αντικειμένων αποθηκεύονται στη βάση Supabase. Την ανακαλείς όποτε θέλεις.', 'With your consent, the names, categories, amounts, notes and category details of items are stored in the Supabase database. You can withdraw it at any time.'),
+    para('Με τη συγκατάθεσή σου, τα ονόματα, οι κατηγορίες, τα ποσά, οι σημειώσεις και τα στοιχεία κατηγορίας των αντικειμένων, μαζί με τις τιμές που γράφεις στη σελίδα Αποτίμηση, αποθηκεύονται στη βάση Supabase. Την ανακαλείς όποτε θέλεις.', 'With your consent, the names, categories, amounts, notes and category details of items, and the prices you type on the Valuation page, are stored in the Supabase database. You can withdraw it at any time.'),
     button(['Συμφωνώ με την αποθήκευση στο cloud', 'I agree to cloud storage'], run(async () => {
       await rpc('set_consent', {p_purpose: 'cloud_storage', p_granted: true, p_policy_version: POLICY}); say(['Καταγράφηκε η συγκατάθεση.', 'Your consent was recorded.']); await render();
     }), 'primary'));
