@@ -37,7 +37,7 @@ async function request(path, {method = 'GET', body, token} = {}) {
     if (session()?.access_token === token) localStorage.removeItem(AUTH);
     throw new CloudError('not_signed_in', 401);
   }
-  if (!r.ok) throw new CloudError(data?.message || data?.error_code || data?.msg || String(r.status), r.status);
+  if (!r.ok) throw new CloudError(data?.message || data?.error_code || data?.msg || data?.error || String(r.status), r.status);
   return data;
 }
 
@@ -92,6 +92,7 @@ export async function verifyTotp(factorId, code) {
 }
 
 export async function rpc(name, args = {}) { return request('/rest/v1/rpc/' + name, {method: 'POST', token: await token(), body: args}); }
+export async function askAi(body) { return request('/functions/v1/ai', {method: 'POST', token: await token(), body}); }
 export async function select(path) { return request('/rest/v1/' + path, {token: await token()}); }
 
 // Public Auth settings; used to warn the admin if registration was left open.
@@ -178,6 +179,19 @@ export const MESSAGES = {
   weak_password: ['Ο κωδικός είναι πολύ αδύναμος.', 'The password is too weak.'],
   mfa_verification_failed: ['Λάθος κωδικός 6 ψηφίων.', 'Wrong 6 digit code.'],
   too_many_changes: ['Πάρα πολλές αλλαγές συγκατάθεσης. Επικοινώνησε με τον διαχειριστή.', 'Too many consent changes. Contact the administrator.'],
+  insufficient_credits: ['Δεν έχεις αρκετά credits.', 'You do not have enough credits.'],
+  trial_expired: ['Το Discovery Pass έληξε.', 'The Discovery Pass has expired.'],
+  no_entitlement: ['Πρέπει να έχεις Discovery Pass ή πλάνο.', 'You need a Discovery Pass or a plan.'],
+  advanced_not_permitted: ['Το προηγμένο μοντέλο δεν περιλαμβάνεται στο πλάνο σου.', 'The advanced model is not included in your plan.'],
+  request_in_flight: ['Ένα αίτημά σου τρέχει ήδη. Περίμενε να τελειώσει.', 'One of your requests is still running. Wait for it to finish.'],
+  previous_attempt_failed: ['Η προηγούμενη προσπάθεια απέτυχε. Στείλε ξανά.', 'The previous attempt failed. Send it again.'],
+  provider_error: ['Η υπηρεσία AI απέτυχε. Δεν χρεώθηκαν credits.', 'The AI service failed. No credits were charged.'],
+  provider_timeout: ['Η υπηρεσία AI άργησε πολύ. Δεν χρεώθηκαν credits.', 'The AI service took too long. No credits were charged.'],
+  engine_unavailable: ['Ο έλεγχος κόστους δεν απαντά. Δεν έγινε κανένα αίτημα.', 'Cost control is not answering. No request was made.'],
+  trial_rate_limited: ['Δόθηκαν πολλά Discovery Pass σήμερα. Δοκίμασε αύριο.', 'Too many Discovery Passes were given today. Try tomorrow.'],
+  trial_budget_unavailable: ['Δεν υπάρχει τώρα διαθέσιμο ποσό για δοκιμές. Δοκίμασε αργότερα.', 'There is no trial budget right now. Try later.'],
+  email_not_confirmed: ['Επιβεβαίωσε πρώτα το email σου.', 'Confirm your email first.'],
+  invalid_setting: ['Μη έγκυρη τιμή.', 'Invalid value.'],
   interrupted: ['Ο συγχρονισμός διακόπηκε. Δοκίμασε ξανά.', 'The sync was interrupted. Try again.'],
 };
 export const message = code => MESSAGES[code] ?? ['Κάτι δεν πέτυχε (' + code + ').', 'Something went wrong (' + code + ').'];

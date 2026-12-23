@@ -14,3 +14,9 @@
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:0 12px;width:100%}.fields:empty{display:none}.tool{width:100%;border-top:1px solid var(--line);padding-top:12px;margin-top:8px}.details{list-style:none;padding:0;margin:0;font-size:.9rem;color:var(--muted)}
 :root[data-theme=dark]{color-scheme:dark}
 :root[data-theme=light]{color-scheme:light}
+
+/* Admin money tables: they scroll inside their card on narrow screens. */
+.scroll{overflow-x:auto}
+.scroll table{border-collapse:collapse;width:100%}
+.scroll th,.scroll td{text-align:left;padding:.35rem .6rem .35rem 0;border-bottom:1px solid #8884;vertical-align:top}
+#ai-status:empty{display:none}

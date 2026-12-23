@@ -12,9 +12,11 @@ class Links(HTMLParser):
     def handle_starttag(self,tag,attrs):
         for k,v in attrs:
             if k in ('href','src') and v:self.links.append(v)
+# A build with accounts has one more page: /ai/.
+CLOUD='SUPABASE_URL="https' in (ROOT/'assets'/'config.mjs').read_text()
 class Site(unittest.TestCase):
     def test_links(self):
-        pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),15)
+        pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),15+CLOUD);self.assertEqual((ROOT/'ai'/'index.html').exists(),CLOUD)
         all_links=set()
         for p in pages:
             html=p.read_text();self.assertIn('noindex',html)
@@ -29,7 +31,7 @@ class Site(unittest.TestCase):
             self.assertIn(url,all_links)
     def test_precache(self):
         m=re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text())
-        paths=json.loads(m.group(1));self.assertEqual(len(paths),60)
+        paths=json.loads(m.group(1));self.assertEqual(len(paths),63+CLOUD)
         class Quiet(SimpleHTTPRequestHandler):
             def log_message(self,*args):pass
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))
