@@ -17,7 +17,8 @@
 | Επαναφορά | Από το cloud σε νέα συσκευή και από JSON συλλογής. Το αρχείο εξαγωγής λογαριασμού δεν εισάγεται ξανά |
 | Ρόλος admin με δεύτερο παράγοντα, αναστολή, credits, δοκιμαστικό πλάνο, ιστορικό | Υπάρχει |
 | Πλάνα, credit ledger, Discovery Pass 7 ημερών με 3 credits | Υπάρχει, χωρίς πληρωμές |
-| Marketplace, πωλητές, προσφορές, μηνύματα, αποτίμηση, Profit Protection | Μόνο δομή βάσης, ανενεργή |
+| Marketplace, πωλητές, προσφορές, μηνύματα, αποτίμηση | Μόνο δομή βάσης, ανενεργή |
+| Profit Protection Engine, δρομολόγηση AI, πίνακας κόστους (Phase 3) | Υπάρχει στο staging με προσομοίωση, αποδεκτό 23/12/2026 |
 
 ## Ενότητες V6
 
@@ -28,7 +29,8 @@
 | Cloud Vault και λογαριασμοί | Νέο, σε staging |
 | Coin ID, Banknote ID, γραμματόσημα με ειδικά πεδία, αναγνώριση εικόνας | Όχι |
 | Παραλλαγές, σπανιότητα, βοηθός grading, γνησιότητα, αποτίμηση, παρακολούθηση τιμών | Όχι |
-| Marketplace, Offers, Messages, Trust Passport | Όχι (μόνο δομή βάσης) |
+| Marketplace, Offers, Messages, Trust Passport | Κλειστή δοκιμή στο staging, χωρίς πληρωμές (docs/PHASE5A-REPORT.md) |
+| Φωτογραφίες, χώρος ανά συνδρομή, πακέτα (προσομοίωση), συγχρονισμός φωτογραφιών | Στο staging, αποδεκτό 23/12/2026 (docs/PHASE5A1-REPORT.md) |
 | Συνδρομές με πληρωμή | Όχι |
 | Referrals, τοπικές τιμές, εγγενείς εφαρμογές | Όχι |
 
@@ -40,7 +42,7 @@
 | Σύνδεση με κωδικό μίας χρήσης στο email και CAPTCHA | Email και κωδικός, λογαριασμοί από τον ιδιοκτήτη |
 | Όριο 50 αντικειμένων στο δωρεάν πλάνο | Όριο 1000 για όλους (όπως στο Phase 1) |
 | Ομάδες (οργανισμοί) και 3 θέσεις στο Dealer | Όχι |
-| Φωτογραφίες σε ιδιωτική αποθήκευση | Όχι |
+| Φωτογραφίες σε ιδιωτική αποθήκευση | Στο staging, αποδεκτό 23/12/2026 (docs/PHASE5A1-REPORT.md) |
 | Αγγλικά και ελληνικά | Μόνο ελληνικά |
 | Πλάνα Advanced και Pro | Αντικαταστάθηκαν από τα Starter, Collector, Intelligence, Dealer |
 
@@ -58,16 +60,16 @@
 | M01-06 | Collection Manager | photo attachment | 1 | Όχι |  |
 | M01-07 | Collection Manager | collection tags | 1 | Όχι |  |
 | M01-08 | Collection Manager | offline draft | 1 | Υπάρχει | Αλλαγές χωρίς δίκτυο, συγχρονισμός αργότερα |
-| M02-01 | CoinValue AI Pro / TrueValue 360 | evidence entry | 2 | Όχι |  |
-| M02-02 | CoinValue AI Pro / TrueValue 360 | sold vs asking separation | 2 | Μόνο δομή βάσης | valuation.comparables.kind |
-| M02-03 | CoinValue AI Pro / TrueValue 360 | grade matching | 2 | Όχι |  |
-| M02-04 | CoinValue AI Pro / TrueValue 360 | hammer/total normalization | 2 | Όχι |  |
-| M02-05 | CoinValue AI Pro / TrueValue 360 | range calculation | 2 | Όχι |  |
-| M02-06 | CoinValue AI Pro / TrueValue 360 | confidence tier | 2 | Όχι |  |
+| M02-01 | CoinValue AI Pro / TrueValue 360 | evidence entry | 2 | Υπάρχει στο staging | Τιμές με πηγή, ημερομηνία, κατάσταση |
+| M02-02 | CoinValue AI Pro / TrueValue 360 | sold vs asking separation | 2 | Υπάρχει στο staging | Χωριστά σύνολα |
+| M02-03 | CoinValue AI Pro / TrueValue 360 | grade matching | 2 | Υπάρχει στο staging | Το μέλος δηλώνει ίδια, καλύτερη ή χειρότερη |
+| M02-04 | CoinValue AI Pro / TrueValue 360 | hammer/total normalization | 2 | Υπάρχει στο staging | Προμήθεια αγοραστή και ισοτιμία |
+| M02-05 | CoinValue AI Pro / TrueValue 360 | range calculation | 2 | Υπάρχει στο staging | Από 3 πωλήσεις και πάνω |
+| M02-06 | CoinValue AI Pro / TrueValue 360 | confidence tier | 2 | Υπάρχει στο staging | Χαμηλή, μέτρια, υψηλή |
 | M02-07 | CoinValue AI Pro / TrueValue 360 | seven value types | 2 | Όχι |  |
-| M02-08 | CoinValue AI Pro / TrueValue 360 | source lineage | 2 | Μόνο δομή βάσης | valuation.sources |
-| M02-09 | CoinValue AI Pro / TrueValue 360 | staleness warning | 2 | Όχι |  |
-| M02-10 | CoinValue AI Pro / TrueValue 360 | valuation revision | 2 | Όχι |  |
+| M02-08 | CoinValue AI Pro / TrueValue 360 | source lineage | 2 | Υπάρχει στο staging | Πηγή και σύνδεσμος ανά τιμή. Μητρώο πηγών |
+| M02-09 | CoinValue AI Pro / TrueValue 360 | staleness warning | 2 | Υπάρχει στο staging | 12 μήνες |
+| M02-10 | CoinValue AI Pro / TrueValue 360 | valuation revision | 2 | Υπάρχει στο staging | Με τις τιμές κάθε αποτίμησης |
 | M03-01 | CoinLiquidity Index | sale frequency | 4 | Όχι |  |
 | M03-02 | CoinLiquidity Index | time-to-sale inputs | 4 | Όχι |  |
 | M03-03 | CoinLiquidity Index | unsold outcome capture | 4 | Όχι |  |

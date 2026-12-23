@@ -293,7 +293,8 @@ test('offline install, offline use, then update', async () => {
 test('home: the display case switches items and every image loads', () => withPage(async page => {
   await page.goto(site.origin + '/');
   assert.equal(await page.locator('h1').textContent(), 'Κάθε αντικείμενο της συλλογής σου, σε μία θέση');
-  assert.equal(await page.locator('.slot').count(), 9);
+  const registry = JSON.parse(await readFile(new URL('../../config/categories.json', import.meta.url), 'utf8')).categories;
+  assert.deepEqual(await page.locator('.slot span').allTextContents(), registry.map(c => c.slot_el), 'every category of the registry');
   for (const [name, file] of [['Συλλεκτική πένα', /pen\.webp$/], ['Ορυκτά & πολύτιμοι λίθοι', /gem\.webp$/]]) {
     await page.getByRole('button', {name}).click();
     assert.match(await page.locator('#cp').getAttribute('src'), file);

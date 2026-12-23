@@ -23,13 +23,15 @@ Use the earlier V3 development pack as reference, not as permission to overwrite
 | Variant and rarity | planned | sourced reference / uncertainty |
 | Grading assistant | planned | no guarantee or certification |
 | Authenticity/provenance | planned | expert review; proof limitations |
-| Valuation intelligence | planned | comparable sold data + source licenses |
+| Valuation intelligence | user-typed sales with sources, range and confidence, accepted on staging, not on production; no catalog or shared price data (docs/PHASE4-REPORT.md) | source licenses for shared data |
 | Price watch and trends | planned | licensed dated series |
-| Marketplace | informational page only | verified sellers, moderation, legal |
-| Offers/messages | planned | abuse prevention, privacy |
+| Public accounts | step 1 prepared on staging, sign-up closed (docs/ACCOUNTS-STEP1-REPORT.md) | own database, email service, final legal texts, owner approval |
+| Marketplace | public page informational; closed sandbox with test listings accepted on staging, no payments (docs/PHASE5A-REPORT.md) | verified sellers, moderation, legal |
+| Photos, storage and sync | staging, all switches closed until the administrator opens them; simulated packages; free 1 GB only (docs/PHASE5A1-REPORT.md) | accepted by the owner on staging 2026-12-23; paid storage approval before any plan is sold, retention period |
+| Offers/messages | in the staging sandbox only, accepted | abuse prevention, privacy |
 | Trust Passport | planned | identity vs proof-of-possession vs expert authentication |
 | Subscription/credits | proposal only | ledger and payment tests |
-| Profit Protection Engine | planned; external spend disabled | concurrency and caps |
+| Profit Protection Engine | accepted on staging with simulated providers, not on production; external spend disabled (docs/PHASE3-REPORT.md) | provider terms, real budget approval |
 | Admin & moderation | planned | separate role enforcement, audit |
 | Referrals/regional pricing | planned | fraud, cost and legal |
 | Native app distribution | planned | Android then iOS |

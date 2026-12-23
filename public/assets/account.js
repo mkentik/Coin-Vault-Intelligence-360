@@ -1,10 +1,14 @@
-import {configured, session, needsMfa, signIn, signOut, refreshUser, changePassword, enrollTotp, verifyTotp,
+import {configured, session, needsMfa, signIn, signUp, authSettings, signOut, refreshUser, changePassword, enrollTotp, verifyTotp,
   requestPasswordReset, recovery, rpc, select, updateProfile, sync, meta, saveMeta, localItems, writeLocal, message, POLICY, VAULT, META, AUTH, BACKUP} from './cloud.mjs';
 import {encode} from './model.mjs';
 import {resolve} from './sync.mjs';
 import {el, span, button, card, field, download} from './ui.mjs';
 import {L, put} from './i18n.mjs';
+import * as photos from './photos.mjs';
+import {photoPanel, sendNew} from './photos-ui.js';
 import {category, fieldsFor} from './categories.mjs';
+import {FEATURES, SIGNUP_OPEN, TERMS_VERSION} from './config.mjs';
+import {captcha} from './turnstile.mjs';
 
 const root = document.getElementById('account');
 const status = document.getElementById('account-status');
@@ -16,19 +20,48 @@ const run = fn => async (...a) => { try { await fn(...a); } catch (e) { fail(e);
 const euro = (c, locale = 'el-GR') => new Intl.NumberFormat(locale, {style: 'currency', currency: 'EUR'}).format(c / 100);
 const exportLocal = () => download('coinvault-backup.json', encode(localItems()));
 
+const PASSWORD_LENGTH = 12;
 function signedOut() {
+  const check = captcha();
   const [emailLabel, email] = field('Email', {type: 'email', required: true, autocomplete: 'username'});
   const [passLabel, password] = field(['Κωδικός', 'Password'], {type: 'password', required: true, autocomplete: 'current-password'});
   const form = el('form', {onsubmit: run(async e => {
     e.preventDefault(); say(['Σύνδεση…', 'Signing in…']);
-    await signIn(email.value.trim(), password.value); say(''); await render();
-  })}, emailLabel, passLabel, el('button', {type: 'submit', className: 'primary'}, span(['Σύνδεση', 'Sign in'])));
+    await signIn(email.value.trim(), password.value, await check.token()); say(''); await render();
+  })}, emailLabel, passLabel, check.node, el('button', {type: 'submit', className: 'primary'}, span(['Σύνδεση', 'Sign in'])));
   const forgot = button(['Ξέχασα τον κωδικό', 'I forgot my password'], run(async () => {
     if (!email.value.trim()) { say(['Γράψε πρώτα το email σου.', 'Type your email first.']); return; }
-    await requestPasswordReset(email.value.trim(), location.origin + '/account/');
+    await requestPasswordReset(email.value.trim(), location.origin + '/account/', await check.token());
     say(['Αν υπάρχει λογαριασμός με αυτό το email, θα λάβεις σύνδεσμο για νέο κωδικό.', 'If an account exists for this email, you will receive a link for a new password.']);
   }));
-  return [card(['Σύνδεση', 'Sign in'], form, forgot, para('Η δημόσια εγγραφή είναι κλειστή. Τους λογαριασμούς τους δημιουργεί ο ιδιοκτήτης.', 'Public sign-up is closed. The owner creates the accounts.', {className: 'muted'}))];
+  return [card(['Σύνδεση', 'Sign in'], form, forgot), signUpCard()];
+}
+
+// The form opens only when this build allows it AND the server accepts registrations.
+function signUpCard() {
+  const note = para('Η εγγραφή είναι κλειστή. Τους λογαριασμούς τους δημιουργεί ο ιδιοκτήτης.', 'Sign-up is closed. The owner creates the accounts.', {className: 'note'});
+  const [emailLabel, email] = field('Email', {type: 'email', required: true, autocomplete: 'email'});
+  const [passLabel, password] = field([`Κωδικός (τουλάχιστον ${PASSWORD_LENGTH} χαρακτήρες)`, `Password (at least ${PASSWORD_LENGTH} characters)`], {type: 'password', minLength: PASSWORD_LENGTH, required: true, autocomplete: 'new-password'});
+  const tick = (...text) => { const box = el('input', {type: 'checkbox', required: true}); return el('label', {className: 'tick'}, box, el('span', {}, ...text)); };
+  const page = (href, text) => put(el('a', {href, target: '_blank', rel: 'noopener'}), text);
+  const slot = el('div');
+  let check = {token: async () => undefined};
+  const fields = el('fieldset', {disabled: true}, emailLabel, passLabel,
+    tick(span(['Είμαι τουλάχιστον 18 ετών.', 'I am at least 18 years old.'])),
+    tick(span(['Συμφωνώ με τους ', 'I agree to the ']), page('/terms/', ['όρους χρήσης', 'terms of use']), span(['. Διάβασα την ', '. I have read the ']), page('/privacy-policy/', ['πολιτική απορρήτου', 'privacy policy']), '.'),
+    slot, el('button', {type: 'submit'}, span(['Δημιουργία λογαριασμού', 'Create account'])));
+  const form = el('form', {onsubmit: run(async e => {
+    e.preventDefault(); say(['Αποστολή…', 'Sending…']);
+    await signUp(email.value.trim(), password.value, TERMS_VERSION, location.origin + '/account/', await check.token());
+    e.target.reset();
+    say(['Έλεγξε το email σου. Αν το email δεν έχει ήδη λογαριασμό, θα λάβεις σύνδεσμο επιβεβαίωσης.', 'Check your email. If the address has no account yet, you will receive a confirmation link.']);
+  })}, fields);
+  if (SIGNUP_OPEN) authSettings().then(s => {
+    if (s.disable_signup !== false) return;
+    check = captcha(); if (check.node) slot.replaceChildren(check.node);
+    fields.disabled = false; note.remove();
+  }, () => { /* offline: the form stays closed */ });
+  return card(['Νέος λογαριασμός', 'New account'], note, form);
 }
 
 function codeForm(factorId, onDone) {
@@ -92,11 +125,11 @@ function syncCard(consented) {
     el('div', {className: 'actions'}, button(EXPORT_LOCAL, run(exportLocal)),
       button(['Αφαίρεση από τη συσκευή', 'Remove from the device'], run(async () => {
         if (!confirm(L('Να αφαιρεθεί η τοπική συλλογή του άλλου λογαριασμού από αυτή τη συσκευή;', 'Remove the local collection of the other account from this device?'))) return;
-        localStorage.removeItem(VAULT); localStorage.removeItem(META); localStorage.removeItem(BACKUP); await render();
+        localStorage.removeItem(VAULT); localStorage.removeItem(META); localStorage.removeItem(BACKUP); if (FEATURES.media) await photos.forget(); await render();
       }), 'danger')));
   if (n === null) return card(SYNC, put(el('p'), message('local-damaged')));
   if (!consented) return card(SYNC,
-    para('Με τη συγκατάθεσή σου, τα ονόματα, οι κατηγορίες, τα ποσά, οι σημειώσεις και τα στοιχεία κατηγορίας των αντικειμένων αποθηκεύονται στη βάση Supabase. Την ανακαλείς όποτε θέλεις.', 'With your consent, the names, categories, amounts, notes and category details of items are stored in the Supabase database. You can withdraw it at any time.'),
+    para('Με τη συγκατάθεσή σου, τα ονόματα, οι κατηγορίες, τα ποσά, οι σημειώσεις και τα στοιχεία κατηγορίας των αντικειμένων, μαζί με τις τιμές που γράφεις στη σελίδα Αποτίμηση, αποθηκεύονται στη βάση Supabase. Την ανακαλείς όποτε θέλεις.', 'With your consent, the names, categories, amounts, notes and category details of items, and the prices you type on the Valuation page, are stored in the Supabase database. You can withdraw it at any time.'),
     button(['Συμφωνώ με την αποθήκευση στο cloud', 'I agree to cloud storage'], run(async () => {
       await rpc('set_consent', {p_purpose: 'cloud_storage', p_granted: true, p_policy_version: POLICY}); say(['Καταγράφηκε η συγκατάθεση.', 'Your consent was recorded.']); await render();
     }), 'primary'));
@@ -158,18 +191,23 @@ function privacyCard(profile, marketing) {
     el('div', {className: 'actions'},
       button(['Εξαγωγή όλων των δεδομένων λογαριασμού', 'Export all account data'], run(async () => download('coinvault-account.json', JSON.stringify(await rpc('export_my_data'), null, 2)))),
       button(['Διαγραφή του αντιγράφου στο cloud', 'Delete the cloud copy'], run(async () => {
-        if (!confirm(L('Να διαγραφεί η συλλογή από το cloud; Η τοπική συλλογή μένει.', 'Delete the collection from the cloud? The local collection stays.'))) return;
-        await rpc('delete_my_cloud_vault'); localStorage.removeItem(META); say(['Το αντίγραφο στο cloud διαγράφηκε.', 'The cloud copy was deleted.']); await render();
+        if (!confirm(L('Να διαγραφεί η συλλογή από το cloud, μαζί με τις φωτογραφίες της; Η τοπική συλλογή μένει. Οι φωτογραφίες που έχουν ανέβει διαγράφονται και από τη συσκευή.', 'Delete the collection from the cloud, with its photos? The local collection stays. Uploaded photos are also deleted from the device.'))) return;
+        await rpc('delete_my_cloud_vault'); if (FEATURES.media) { photos.sweep().catch(() => {}); await photos.forget(); } localStorage.removeItem(META); say(['Το αντίγραφο στο cloud διαγράφηκε.', 'The cloud copy was deleted.']); await render();
       }), 'danger')),
     dLabel, button(['Διαγραφή λογαριασμού', 'Delete account'], run(async () => {
       if (confirmText.value !== 'DELETE') { say(['Γράψε DELETE για επιβεβαίωση.', 'Type DELETE to confirm.']); return; }
       await rpc('delete_my_account', {p_confirm: 'DELETE'});
+      if (FEATURES.media) { await photos.sweep().catch(() => {}); await photos.forget(); }
       localStorage.removeItem(AUTH); localStorage.removeItem(META); localStorage.removeItem(BACKUP);
       say(['Ο λογαριασμός διαγράφηκε. Η τοπική συλλογή μένει σε αυτή τη συσκευή.', 'The account was deleted. The local collection stays on this device.']); await render();
     }), 'danger'));
 }
 
 async function leave() {
+  if (FEATURES.media) {
+    const left = (await photos.waiting()).length;
+    if (left && !confirm(L(`${left} φωτογραφίες δεν έχουν ανέβει στο cloud. Με την αποσύνδεση διαγράφονται από τη συσκευή. Να συνεχίσω;`, `${left} photos are not in the cloud. Signing out deletes them from the device. Continue?`))) return;
+  }
   const remove = confirm(L('Να αφαιρεθεί και η συλλογή από αυτή τη συσκευή; (OK: αφαίρεση. Άκυρο: μένει στη συσκευή.)', 'Remove the collection from this device too? (OK: remove. Cancel: it stays on the device.)'));
   if (remove) {
     const r = await sync();
@@ -177,8 +215,16 @@ async function leave() {
     if (r.state === 'ok' && r.conflicts && !confirm(L('Υπάρχουν συγκρούσεις που δεν έλυσες. Να αφαιρεθεί η τοπική συλλογή;', 'There are unresolved conflicts. Remove the local collection?'))) return;
   }
   await signOut();
+  if (FEATURES.media) await photos.forget(); // private photographs never stay after signing out
   if (remove) { localStorage.removeItem(VAULT); localStorage.removeItem(META); localStorage.removeItem(BACKUP); }
   say(['Αποσυνδέθηκες.', 'You signed out.']); await render();
+}
+
+if (FEATURES.media) sendNew(say, () => say(['Η φωτογραφία ανέβηκε.', 'The photo was uploaded.']));
+function photoCard() {
+  return card(['Φωτογραφία προφίλ', 'Profile photo'], para('Τη βλέπεις μόνο εσύ. Μία νέα φωτογραφία αντικαθιστά την παλιά.', 'Only you see it. A new photo replaces the old one.'),
+    photoPanel({module: 'profile', ref: '', roles: ['profile'], cloud: true}),
+    el('div', {className: 'actions'}, el('a', {href: '/storage/', className: 'button'}, span(['Χώρος και συγχρονισμός φωτογραφιών', 'Photo storage and synchronisation']))));
 }
 
 function resetCard(r) {
@@ -197,14 +243,15 @@ function resetCard(r) {
 async function start() {
   const hash = new URLSearchParams(location.hash.slice(1));
   const recovering = hash.get('type') === 'recovery' && hash.get('access_token');
+  const confirmed = hash.get('type') === 'signup' && hash.get('access_token');
   const failed = hash.get('error_code');
-  if (!configured || (!recovering && !failed)) return render();
+  if (!configured || (!recovering && !confirmed && !failed)) return render();
   history.replaceState(null, '', location.pathname);
   if (recovering) {
     try { root.replaceChildren(resetCard(await recovery(recovering))); return; }
     catch (e) { fail(e); return render(); }
   }
-  say(message(failed)); return render();
+  say(confirmed ? ['Το email επιβεβαιώθηκε. Μπορείς να συνδεθείς.', 'Your email is confirmed. You can sign in.'] : message(failed)); return render();
 }
 
 let turn = 0;
@@ -222,7 +269,7 @@ async function render() {
       select('consents?select=purpose,granted&order=id.desc'), select('profiles?select=display_name')]);
     const current = p => consents.find(c => c.purpose === p)?.granted === true;
     const plan = await planCard();
-    show([...local(), syncCard(current('cloud_storage')), plan, securityCard(), privacyCard(profiles[0], current('marketing_email'))]);
+    show([...local(), syncCard(current('cloud_storage')), plan, FEATURES.media && current('cloud_storage') && meta().userId === s.user.id ? photoCard() : null, securityCard(), privacyCard(profiles[0], current('marketing_email'))]);
   } catch (e) {
     // The second factor was added on another device after this one signed in.
     if (e.code === 'mfa_required' && !needsMfa()) {

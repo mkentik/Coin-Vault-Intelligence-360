@@ -1,10 +1,15 @@
 import {configured, session, needsMfa, rpc, verifyTotp, authSettings, message} from './cloud.mjs';
-import {el, span, button, card, field} from './ui.mjs';
+import {el, span, button, card, field, announce} from './ui.mjs';
 import {L, put, translate} from './i18n.mjs';
+import {aiSections} from './admin-ai.js';
+import {sourcesSection} from './admin-sources.js';
+import {marketSection} from './admin-market.js';
+import {mediaSection} from './admin-media.js';
+import {FEATURES} from './config.mjs';
 
 const root = document.getElementById('admin');
 const status = document.getElementById('admin-status');
-const say = t => { put(status, t); };
+const say = t => announce(status, t, put);
 const when = d => [new Date(d).toLocaleString('el-GR'), new Date(d).toLocaleString('en-GB')];
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(message(e.code ?? e.message)); if (e.code === 'not_signed_in' && !session()) await render(); } };
 const PLANS = ['', 'starter', 'collector', 'intelligence', 'dealer'];
@@ -40,12 +45,17 @@ async function render() {
       label, el('button', {type: 'submit'}, span(['Επιβεβαίωση', 'Confirm'])))));
   }
   try {
-    const [users, log, settings] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings()]);
+    const [users, log, settings, ai, sources, market, media] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings(), FEATURES.ai ? rpc('admin_ai_dashboard') : null, rpc('admin_sources'), FEATURES.market ? rpc('admin_market') : null, FEATURES.media ? rpc('admin_media') : null]);
+    const pictures = FEATURES.media && market?.listings.length ? await rpc('media_listings', {p_listings: market.listings.slice(0, 300).map(l => l.id)}) : [];
     const emails = new Map(users.map(u => [u.id, u.email]));
     root.replaceChildren(
       put(el('p', {className: settings.disable_signup ? 'note' : 'note danger'}), settings.disable_signup
         ? ['Η δημόσια εγγραφή είναι κλειστή.', 'Public sign-up is closed.'] : ['ΠΡΟΣΟΧΗ: η δημόσια εγγραφή είναι ανοιχτή. Κλείσε την στο Supabase.', 'WARNING: public sign-up is open. Close it in Supabase.']),
-      span(['Εμφανίζονται μόνο αριθμοί. Τα περιεχόμενα των συλλογών δεν είναι ορατά στον διαχειριστή της εφαρμογής.', 'Only counts are shown. The application administrator cannot see the contents of collections.'], 'p'),
+      span(['Από τα μέλη εμφανίζονται μόνο αριθμοί, οι δοκιμαστικές αγγελίες με τις φωτογραφίες τους και οι αναφορές. Τα περιεχόμενα των συλλογών δεν είναι ορατά στον διαχειριστή της εφαρμογής.', 'About members, only counts, test listings and reports are shown. The application administrator cannot see the contents of collections.'], 'p'),
+      ...(FEATURES.market ? [marketSection(market, {run, say, render, pictures})] : []),
+      ...(FEATURES.media ? [mediaSection(media, emails, {run, say, render})] : []),
+      ...(FEATURES.ai ? aiSections(ai, {run, say, render}) : []),
+      sourcesSection(sources, {run, say, render}),
       el('div', {className: 'grid'}, ...users.map(row)),
       card(['Ιστορικό ενεργειών', 'Action log'], el('ul', {}, ...log.map(l => span(when(l.at).map(at => `${at} · ${l.action} · ${emails.get(l.target_id) ?? l.target_id ?? '-'}`), 'li')))));
     translate(root); // labels of the rows built above

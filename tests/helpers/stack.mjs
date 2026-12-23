@@ -56,3 +56,6 @@ export async function withMfa(user) {
   if (!v.ok) throw new Error('verify failed ' + JSON.stringify(v.data));
   return {...user, token: v.data.access_token, secret: f.data.totp.secret};
 }
+
+// The server-side key, as the AI router uses it. Only the apikey header: it is not a user token.
+export const service = (fn, args = {}) => call(`/rest/v1/rpc/${fn}`, {method: 'POST', key: SECRET, body: args});
