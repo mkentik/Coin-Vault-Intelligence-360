@@ -25,21 +25,21 @@ export function viewer(get, words, extra = []) {
   const img = el('img', {alt: L(...words), className: 'full'}), status = el('p', {role: 'status'});
   const box = el('dialog', {className: 'viewer', onclose: () => box.remove()}, img, status, el('div', {className: 'actions'}, ...extra, button(['Κλείσιμο', 'Close'], () => box.close(), 'primary')));
   document.body.append(box); translate(box); box.showModal(); put(status, ['Φόρτωση…', 'Loading…']);
-  get().then(b => { if (!b) throw Object.assign(new Error(), {code: 'offline'}); show(img, b); put(status, ''); }).catch(e => put(status, message(e.code ?? e.message)));
+  get().then(r => { show(img, r.blob); put(status, r.small ? message(r.problem?.code ?? 'full_elsewhere') : ''); }).catch(e => put(status, message(e.code ?? e.message)));
 }
 export const save = (b, name) => { const u = URL.createObjectURL(b); el('a', {href: u, download: name}).click(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
 const ending = b => b.type === 'image/webp' ? '.webp' : b.type === 'image/jpeg' ? '.jpg' : '';
 
 const STATE = {pending: ['Περιμένει ανέβασμα', 'Waiting to upload'], failed: ['Δεν ανέβηκε', 'Not uploaded'], local: ['Μόνο σε αυτή τη συσκευή', 'Only on this device']};
 function tile(a, {say, cloud}) {
-  const words = ROLES[a.role], best = () => photos.blob(a, 'hd').catch(async e => await photos.blob(a, 'thumb') ?? Promise.reject(e));
+  const words = ROLES[a.role], best = () => photos.best(a);
   const state = STATE[a.state], failed = a.error && a.state !== 'local' ? message(a.error) : null;
   const act = fn => async () => { try { await fn(); } catch (e) { say(message(e.code ?? e.message)); } };
   return el('li', {}, el('button', {type: 'button', className: 'tile', onclick: () => viewer(best, words, [
-      button(['Λήψη', 'Download'], act(async () => { const b = await photos.blob(a, a.files.high ? 'high' : 'hd'); save(b, `photo-${a.id.slice(0, 8)}${ending(b)}`); })),
+      button(['Λήψη', 'Download'], act(async () => { const r = await photos.best(a, true); save(r.blob, `photo-${a.id.slice(0, 8)}${ending(r.blob)}`); if (r.small) say(message(r.problem?.code ?? 'full_elsewhere')); })),
       a.original ? button(['Λήψη αρχικού αρχείου', 'Download the original file'], act(async () => { const b = await photos.blob(a, 'original'); if (b) save(b, b.name ?? 'original'); else say(['Το αρχικό αρχείο βρίσκεται σε άλλη συσκευή.', 'The original file is on another device.']); })) : null].filter(Boolean))},
       picture(() => photos.blob(a, 'thumb'), words, a.width, a.height)),
-    span(words), state && cloud ? span(state, 'small') : null, failed && cloud ? put(el('small', {className: 'danger'}), failed) : null,
+    span(words), !state && cloud && !photos.inCloud(a).hd && a.files.hd ? span(['Στο cloud: μικρογραφία. Κανονική φωτογραφία: σε αυτή τη συσκευή.', 'In the cloud: thumbnail. Normal photo: on this device.'], 'small') : null, state && cloud ? span(state, 'small') : null, failed && cloud ? put(el('small', {className: 'danger'}), failed) : null,
     a.state === 'local' || a.state === 'failed' ? cloud && button(['Ανέβασμα', 'Upload'], act(async () => { await photos.send([a.id]); })) : null,
     button(['Διαγραφή', 'Delete'], act(async () => { if (confirm(L('Να διαγραφεί αυτή η φωτογραφία από τη συσκευή και το cloud;', 'Delete this photo from the device and the cloud?'))) await photos.remove([a.id]); })));
 }
@@ -50,7 +50,7 @@ const tick = (words, checked = false) => { const i = el('input', {type: 'checkbo
 function adder({module, ref, roles, say, cloud, sources, notice, before}) {
   const [fileL, file] = field(['Νέα φωτογραφία (κάμερα ή αρχείο)', 'New photo (camera or file)'], {type: 'file', accept: 'image/jpeg,image/png,image/webp,image/heic,image/heif'});
   const [roleL, role] = choice(['Τι δείχνει', 'What it shows'], roles.map(r => [r, ...ROLES[r]])), [qualityL, quality] = choice(['Ποιότητα', 'Quality'], QUALITY);
-  const [highL, high] = tick(['Ανέβασμα και αντιγράφου υψηλής λεπτομέρειας (πιάνει περισσότερο χώρο)', 'Also upload a high-detail copy (uses more space)']);
+  const [highL, high] = tick(['Ανέβασμα και αντιγράφου υψηλής λεπτομέρειας, αν υπάρχει χώρος στο cloud', 'Also upload a high-detail copy, if the cloud has room']);
   const [keepL, keep] = tick(['Κράτησε και το αρχικό αρχείο σε αυτή τη συσκευή', 'Also keep the original file on this device']);
   const [localL, local] = tick(['Μόνο σε αυτή τη συσκευή, χωρίς ανέβασμα', 'Only on this device, without uploading']);
   const preview = el('div', {className: 'preview'}), store = button(['Αποθήκευση φωτογραφίας', 'Save photo'], () => finish(), 'primary'); store.hidden = true;
@@ -75,7 +75,7 @@ function adder({module, ref, roles, say, cloud, sources, notice, before}) {
     store.disabled = false; picked = null; file.value = ''; from.value = ''; await work();
   }
   file.addEventListener('change', () => { picked = file.files[0] ?? null; from.value = ''; work(); });
-  from.addEventListener('change', async () => { file.value = ''; picked = null; try { const s = sources[from.value]; if (s) picked = await photos.blob(s.photo, 'hd'); } catch (e) { return say(message(e.code ?? e.message)); } work(); });
+  from.addEventListener('change', async () => { file.value = ''; picked = null; try { const s = sources[from.value]; if (s) { const r = await photos.best(s.photo); if (r.small) return say(message(r.problem?.code ?? 'full_elsewhere')); picked = r.blob; } } catch (e) { return say(message(e.code ?? e.message)); } work(); });
   for (const i of [role, quality, high]) i.addEventListener('change', work);
   return el('div', {className: 'adder'}, notice ? put(el('p', {className: 'note'}), notice) : null, fileL, sources?.length ? fromL : null, roles.length > 1 ? roleL : null, qualityL,
     module === 'vault' ? highL : null, module === 'vault' ? keepL : null, module === 'vault' && cloud ? localL : null, preview, store);
@@ -104,5 +104,5 @@ export function sendNew(say, done) {
 }
 
 // The first photographs of a listing that this member may see. Nothing of others is kept on the device.
-export const gallery = (list, words) => list.length ? el('ul', {className: 'photos'}, ...list.map(a => el('li', {}, el('button', {type: 'button', className: 'tile', onclick: () => viewer(() => photos.remote(a.id, 'hd'), [`${words}, ${ROLES[a.role][0]}`, `${words}, ${ROLES[a.role][1]}`])},
+export const gallery = (list, words) => list.length ? el('ul', {className: 'photos'}, ...list.map(a => el('li', {}, el('button', {type: 'button', className: 'tile', onclick: () => viewer(() => photos.remoteBest(a.id), [`${words}, ${ROLES[a.role][0]}`, `${words}, ${ROLES[a.role][1]}`])},
   picture(() => photos.remote(a.id, 'thumb'), [`${words}, ${ROLES[a.role][0]}`, `${words}, ${ROLES[a.role][1]}`], a.width, a.height)), span(ROLES[a.role])))) : null;

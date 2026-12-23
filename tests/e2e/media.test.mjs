@@ -1,5 +1,6 @@
 // Phase 5A.1 browser tests: photographs, storage and synchronisation in real Chromium against a LOCAL Supabase stack.
 import test, {before, after, beforeEach} from 'node:test';
+import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:http';
@@ -59,6 +60,8 @@ function run(name, fn) {
 
 const go = (page, path) => page.goto(origin + path);
 const statusHas = (page, text, id = '#account-status') => page.locator(id).filter({hasText: text}).waitFor({timeout: 15000});
+// The list is drawn again after a synchronisation, so scrolling is tried until it stays.
+const look = page => until(() => page.getByRole('heading', {name: 'Λίρα', exact: true}).scrollIntoViewIfNeeded({timeout: 2000}).then(() => true, () => false), 'the list stays drawn');
 const button = (page, name) => page.getByRole('button', {name, exact: true});
 
 async function login(page, user) {
@@ -90,7 +93,7 @@ async function enterAdmin(a, secret) {
   await statusHas(admin, 'Ο κωδικός έγινε δεκτός');
   return admin;
 }
-beforeEach(() => sql(`delete from media.settings; insert into media.settings (uploads_open, sync_open, community_reserved_bytes, community_pool_bytes) values (true, true, 0, 900000000); delete from media.totals; delete from media.assets; delete from market.sellers; update market.settings set is_open = true`));
+beforeEach(() => sql(`delete from media.settings; insert into media.settings (uploads_open, sync_open) values (true, true); delete from media.totals; delete from media.assets; delete from market.sellers; update market.settings set is_open = true`));
 
 // A real photograph made by the browser: 4000 x 3000 points, turned by the camera (orientation 6), with a location inside.
 let taken;
@@ -131,8 +134,9 @@ const kept = page => page.evaluate(() => new Promise((ok, no) => { const r = ind
 async function until(fn, what, ms = 20000) { const end = Date.now() + ms; let v; do { v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 150)); } while (Date.now() < end); assert.fail('timeout: ' + what); }
 const count = (user, status = 'stored') => Number(sql(`select count(*) from media.assets where user_id = '${user.id}' and status = '${status}'`));
 async function member(plan = null) { const u = await createUser('media'); if (plan) sql(`insert into public.subscriptions (user_id, plan_id, status) values ('${u.id}', '${plan}', 'test')`); return u; }
-async function linked(user, options = ipad) {
-  const page = await device(options); await login(page, user);
+async function linked(user, options = ipad) { return linked2(await device(options), user); }
+async function linked2(page, user) {
+  await login(page, user);
   const agree = button(page, 'Συμφωνώ με την αποθήκευση στο cloud'), link = button(page, 'Σύνδεση και συγχρονισμός');
   await agree.or(link).waitFor(); if (await agree.isVisible()) await agree.click(); await link.click(); await button(page, 'Συγχρονισμός τώρα').waitFor(); return page;
 }
@@ -182,9 +186,13 @@ run('two devices: one upload, thumbnails first, no repeated downloads, deletion 
   await addPhoto(one, panel, await jpeg()); await until(() => count(u) === 1, 'uploaded'); await until(async () => (await kept(one))[0].state === 'stored', 'marked as stored');
   await addPhoto(one, panel, await jpeg()); await until(async () => (await kept(one)).length === 1, 'the same photograph is kept once'); assert.equal(count(u), 1);
   const two = await linked(u, {serviceWorkers: 'block', ...devices['Pixel 7']}), asked = []; two.on('request', r => { if (/functions\/v1\/media\?id/.test(r.url())) asked.push(new URL(r.url()).searchParams.get('kind')); });
-  await go(two, '/app/'); await two.getByRole('heading', {name: 'Λίρα', exact: true}).scrollIntoViewIfNeeded(); await until(() => card(two, 'Λίρα').locator('.photo-row img').evaluate(i => i.naturalWidth === 240).catch(() => false), 'thumbnail on the second device'); assert.deepEqual(asked, ['thumb']);
-  await two.reload(); await two.getByRole('heading', {name: 'Λίρα', exact: true}).scrollIntoViewIfNeeded(); await until(() => card(two, 'Λίρα').locator('.photo-row img').evaluate(i => i.naturalWidth === 240).catch(() => false), 'thumbnail again'); assert.deepEqual(asked, ['thumb'], 'kept on the device');
-  const p2 = await openPhotos(two, 'Λίρα'); await p2.locator('.tile').click(); await until(() => two.locator('.viewer .full').evaluate(i => i.naturalWidth === 1350).catch(() => false), 'full photograph'); assert.deepEqual(asked, ['thumb', 'hd']);
+  await go(two, '/app/'); await look(two); await until(() => card(two, 'Λίρα').locator('.photo-row img').evaluate(i => i.naturalWidth === 240).catch(() => false), 'thumbnail on the second device'); assert.deepEqual(asked, ['thumb']);
+  await two.reload(); await look(two); await until(() => card(two, 'Λίρα').locator('.photo-row img').evaluate(i => i.naturalWidth === 240).catch(() => false), 'thumbnail again'); assert.deepEqual(asked, ['thumb'], 'kept on the device');
+  const kindsIn = () => sql(`select string_agg(f.kind, ',' order by f.kind) from media.files f where f.user_id = '${u.id}'`); assert.equal(kindsIn(), 'thumb', 'only the thumbnail went to the cloud'); assert.deepEqual(Object.keys((await kept(one))[0].blobs).sort(), ['hd', 'thumb']);
+  const p2 = await openPhotos(two, 'Λίρα'); await p2.locator('.tile').click(); await two.locator('.viewer').filter({hasText: 'βρίσκεται στη συσκευή όπου την πρόσθεσες'}).waitFor(); assert.equal(await two.locator('.viewer .full').evaluate(i => i.naturalWidth), 240); assert.deepEqual(asked, ['thumb'], 'nothing is asked in vain'); await button(two, 'Κλείσιμο').click();
+  // The member chooses to upload the normal photographs too: the photograph that is already there gets its larger copy.
+  await go(one, '/storage/'); await one.locator('#storage').filter({hasText: '1 φωτογραφίες υπάρχουν σε κανονική ποιότητα μόνο'}).waitFor(); await one.getByLabel('Ανέβασμα και των κανονικών').check(); await until(() => kindsIn() === 'hd,thumb', 'the normal photograph in the cloud'); assert.equal(count(u), 1); await go(one, '/app/');
+  await go(two, '/app/'); await until(async () => (await kept(two))[0].cloud.hd > 0, 'the second device learns it'); await openPhotos(two, 'Λίρα'); await p2.locator('.tile').click(); await until(() => two.locator('.viewer .full').evaluate(i => i.naturalWidth === 1350).catch(() => false), 'full photograph'); assert.deepEqual(asked, ['thumb', 'hd']);
   await shot(two, 'media-viewer'); await button(two, 'Κλείσιμο').click(); await noSideScroll(two);
   await p2.getByRole('button', {name: 'Διαγραφή'}).click(); await until(() => count(u, 'deleted') === 1, 'deleted in the cloud');
   await until(() => sql(`select count(*) from media.trash`) === '0', 'erased at the provider');
@@ -201,11 +209,33 @@ run('offline photographs wait on the device and are sent later; a closed platfor
   sql('update media.settings set uploads_open = true'); await go(page, '/storage/'); await button(page, 'Συγχρονισμός τώρα').click(); await until(() => count(u) === 2, 'sent on request');
 });
 
-run('signing out and another account: nothing private stays, and nothing moves to the other account', async () => {
+run('signing out and another account: the only copy stays hidden, returns to its owner, and never moves to the other account', async () => {
   const a = await member(), b = await member(), page = await linked(a); await go(page, '/app/'); await item(page, 'Λίρα'); await addPhoto(page, await openPhotos(page, 'Λίρα'), await jpeg()); await until(() => count(a) === 1, 'uploaded');
-  await go(page, '/account/'); await button(page, 'Αποσύνδεση').click(); await button(page, 'Σύνδεση').waitFor(); await until(async () => !(await kept(page)).length, 'the photographs left the device');
-  await login(page, b); await go(page, '/app/'); await go(page, '/storage/'); await page.locator('#storage').filter({hasText: 'Χωρίς σύνδεση με το cloud'}).waitFor(); assert.equal(count(b), 0); assert.deepEqual(await kept(page), []);
+  await go(page, '/account/'); await button(page, 'Αποσύνδεση').click(); await button(page, 'Σύνδεση').waitFor(); await until(async () => (await kept(page))[0]?.owner === a.id, 'the only copy stays'); await go(page, '/storage/'); await page.locator('#storage').filter({hasText: '1 κρυφές φωτογραφίες άλλου λογαριασμού'}).waitFor();
+  await login(page, b); await go(page, '/app/'); await go(page, '/storage/'); await page.locator('#storage').filter({hasText: 'Χωρίς σύνδεση με το cloud'}).waitFor(); assert.equal(count(b), 0); assert.equal((await kept(page)).length, 1); assert.match(await page.locator('#storage').innerText(), /κρυφές φωτογραφίες άλλου/); { const zipped = button(page, 'Λήψη όλων σε ZIP'); await zipped.click(); await statusHas(page, 'Δεν υπάρχουν φωτογραφίες', '#storage-status'); }
   assert.equal(count(a), 1);
+  await go(page, '/account/'); await button(page, 'Αποσύνδεση').click(); await button(page, 'Σύνδεση').waitFor();
+  const back = await linked2(page, a); await until(async () => { const k = await kept(back); return k.length === 1 && k[0].state === 'stored' && k[0].blobs.hd && k[0].blobs.thumb; }, 'the photograph is back with its normal copy');
+});
+
+run('signing out can also delete; what the cloud has leaves the device', async () => {
+  const u = await member(), page = await linked(u); await go(page, '/storage/'); await page.getByLabel('Ανέβασμα και των κανονικών').check(); await go(page, '/app/'); await item(page, 'Λίρα'); await addPhoto(page, await openPhotos(page, 'Λίρα'), await jpeg()); await until(() => sql(`select count(*) from media.files where user_id = '${u.id}' and reserved_until is null`) === '2', 'both copies');
+  await until(async () => (await kept(page))[0].cloud?.hd, 'known'); await go(page, '/account/'); await button(page, 'Αποσύνδεση').click(); await button(page, 'Σύνδεση').waitFor(); await until(async () => !(await kept(page)).length, 'nothing stays');
+});
+
+run('deleting the cloud copy keeps the photographs of this device and of a second device', async () => {
+  const u = await member(), page = await linked(u); await go(page, '/app/'); await item(page, 'Λίρα'); await addPhoto(page, await openPhotos(page, 'Λίρα'), await jpeg()); await until(async () => (await kept(page))[0].state === 'stored', 'uploaded'); const id = (await kept(page))[0].id;
+  await rpc(u, 'media_changes', {p_since: 0}); { const pid = randomUUID(); sql(`insert into media.assets (id, user_id, module, ref, role, status, sha256) values ('${pid}', '${u.id}', 'profile', '', 'profile', 'stored', 'p'); insert into media.files (asset_id, kind, mime, bytes) values ('${pid}', 'thumb', 'image/webp', 5)`); }
+  // The same device state twice: here the other device is played by calling the server directly.
+  await rpc(u, 'delete_my_cloud_vault'); await go(page, '/storage/'); await until(async () => { const k = (await kept(page)).filter(x => x.module === 'vault'); return k.length === 1 && k[0].id !== id && k[0].blobs.hd; }, 'the second device keeps its files as new photographs');
+  await go(page, '/account/'); await button(page, 'Διαγραφή του αντιγράφου στο cloud').click(); await statusHas(page, 'Το αντίγραφο στο cloud διαγράφηκε'); const k = await kept(page); const v = k.filter(x => x.module === 'vault'); assert.deepEqual([v.length, v[0].owner, Object.keys(v[0].blobs).sort()], [1, null, ['hd', 'thumb']]);
+  assert.equal(sql(`select count(*) from media.assets where user_id = '${u.id}' and module = 'profile' and status = 'stored'`), '1'); // the profile photograph is not part of the collection
+});
+
+run('a restricted platform: the thumbnail goes, the normal photograph stays, nothing is marked as failed', async () => {
+  const u = await member(), page = await linked(u); await go(page, '/storage/'); await page.getByLabel('Ανέβασμα και των κανονικών').check(); sql('update media.settings set restrict_bytes = 0'); await go(page, '/app/'); await item(page, 'Λίρα'); const panel = await openPhotos(page, 'Λίρα'); await addPhoto(page, panel, await jpeg()); await until(() => count(u) === 1, 'thumbnail'); await until(async () => (await kept(page))[0].state === 'stored', 'stored'); assert.equal(sql(`select string_agg(kind, ',') from media.files where user_id = '${u.id}'`), 'thumb');
+  await panel.getByText('Κανονική φωτογραφία: σε αυτή τη συσκευή').waitFor(); await go(page, '/storage/'); await page.locator('#storage').filter({hasText: 'Ο κοινός χώρος για κανονικές φωτογραφίες είναι γεμάτος'}).waitFor(); await shot(page, 'hybrid-restricted');
+  sql('update media.settings set restrict_bytes = 900000000'); await button(page, 'Συγχρονισμός τώρα').click(); await until(() => sql(`select count(*) from media.files where user_id = '${u.id}' and reserved_until is null`) === '2', 'sent when there is room');
 });
 
 run('storage page: numbers, warnings, full space, optimisation and the ZIP file', async () => {
@@ -220,7 +250,7 @@ run('storage page: numbers, warnings, full space, optimisation and the ZIP file'
   await go(page, '/app/'); const again = await openPhotos(page, 'Λίρα'); await addPhoto(page, again, await jpeg('b.jpg', 1200, 900), {role: 'reverse'}); await again.getByText('Ο χώρος σου στο cloud γέμισε').waitFor(); assert.equal(count(u), 2);
   await go(page, '/storage/'); await s.filter({hasText: 'Ο χώρος γέμισε'}).waitFor(); assert.doesNotMatch(await s.innerText(), /πακέτ|συνδρομ|€|Discovery/i); fill(1000000);
   await button(page, 'Συγχρονισμός τώρα').click(); await until(() => count(u) === 3, 'sent after space was freed');
-  sql(`update media.settings set community_pool_bytes = 1000`); await page.reload(); await s.filter({hasText: 'Ο κοινός χώρος είναι γεμάτος'}).waitFor(); await shot(page, 'community-storage-full'); assert.equal((await kept(page)).length, 3, 'two photographs and the filler above'); sql(`update media.settings set community_pool_bytes = 900000000`);
+  sql(`update media.settings set global_cap_bytes = 1000`); await page.reload(); await s.filter({hasText: 'Ο κοινός χώρος είναι γεμάτος'}).waitFor(); await shot(page, 'community-storage-full'); assert.equal((await kept(page)).length, 3, 'two photographs and the filler above'); sql(`update media.settings set global_cap_bytes = 950000000`);
   await page.getByRole('button', {name: 'English'}).click(); await s.filter({hasText: 'The space is free and shared by all members.'}).waitFor(); assert.doesNotMatch((await s.innerText()).replaceAll('Λίρα', ''), /[Α-Ωα-ω]{4,}/);
 });
 
@@ -246,7 +276,7 @@ run('listing photographs: a separate copy, seen by others only after approval, g
 run('the administrator controls storage without seeing photographs or item names; members have no access', async () => {
   const u = await member('dealer'), a = await createUser('media'); sql(`insert into public.user_roles (user_id, role) values ('${a.id}', 'admin')`); const {secret} = await withMfa(a);
   const page = await linked(u); await go(page, '/app/'); await item(page, 'Μυστικό αντικείμενο'); await addPhoto(page, await openPhotos(page, 'Μυστικό αντικείμενο'), await jpeg()); await until(() => count(u) === 1, 'uploaded');
-  const admin = await enterAdmin(a, secret); await go(admin, '/admin/'); const box = admin.locator('#admin-media'); await box.filter({hasText: 'Θέσεις που απομένουν'}).waitFor(); assert.equal(await box.locator('img').count(), 0); assert.doesNotMatch(await box.innerText(), /Μυστικό|Συνδρομ|πακέτ/i);
+  const admin = await enterAdmin(a, secret); await go(admin, '/admin/'); const box = admin.locator('#admin-media'); await box.filter({hasText: 'Χωρητικότητα και πραγματική χρήση'}).waitFor(); assert.equal(await box.locator('img').count(), 0); assert.doesNotMatch(await box.innerText(), /Μυστικό|Συνδρομ|πακέτ/i);
   await box.getByText('Όρια', {exact: true}).click(); await box.getByText('Ανά λογαριασμό', {exact: true}).click(); await noSideScroll(admin); await shot(admin, 'media-admin');
   await box.getByRole('button', {name: 'ΔΙΑΚΟΠΗ ανεβασμάτων'}).click(); await statusHas(admin, 'Η ρύθμιση άλλαξε', '#admin-status'); assert.equal(sql('select uploads_open from media.settings'), 'f'); await box.getByRole('button', {name: 'Άνοιγμα ανεβασμάτων'}).waitFor();
   await box.getByText('Όρια', {exact: true}).click(); await box.getByLabel('Ανεβάσματα μέλους την ημέρα (MB)').fill('10'); await box.getByRole('button', {name: 'Αποθήκευση ορίων'}).click(); await statusHas(admin, 'Τα όρια αποθηκεύτηκαν', '#admin-status'); assert.equal(sql('select user_day_upload_bytes from media.settings'), '10000000');

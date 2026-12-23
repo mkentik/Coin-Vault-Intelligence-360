@@ -79,36 +79,6 @@ test('a member above the free space keeps, reads and deletes every photograph, a
   must(await rpc(u, 'media_remove', {p_ids: [id]}));
 });
 
-test('the shared space: a reserved part for every account, the rest first come first served', async () => {
-  const a = await member(), b = await member();
-  // Room for every reserved part and 2 MB more.
-  sql(`update media.settings set community_reserved_bytes = 1000000, community_pool_bytes = ${accounts() * 1e6 + 2e6}, global_cap_bytes = 900000000`);
-  assert.deepEqual(await space(a), {limit: 25e6, reserved: 1e6, available: 3e6});
-  occupy(a, 2.9e6);
-  assert.equal((await space(a)).available, 1e5);
-  assert.equal((await space(b)).available, 1.1e6, 'the reserved part of b is untouched');
-  refused(await send(a, 200000), 'platform_limit');
-  must(await send(b, 200000));
-  // More accounts than the space was planned for: the reserved part still works, the shared part is gone.
-  sql('update media.settings set community_pool_bytes = 1');
-  assert.equal((await space(a)).available, 0); refused(await send(a), 'platform_limit');
-  assert.ok((await space(b)).available > 700000); must(await send(b));
-});
-
-test('parallel uploads cannot pass the shared space together', async () => {
-  const us = []; for (let i = 0; i < 4; i++) us.push(await member());
-  sql(`update media.settings set community_reserved_bytes = 0, community_pool_bytes = 250000`);
-  const rs = await Promise.all(us.map(u => send(u, 100000)));
-  assert.equal(rs.filter(r => r.ok).length, 2); assert.ok(rs.filter(r => !r.ok).every(r => r.data.message === 'platform_limit'));
-  assert.ok(Number(sql('select sum(bytes) from media.files')) <= 250000);
-});
-
-test('the shown available space never exceeds the platform cap', async () => {
-  const u = await member();
-  sql('update media.settings set community_reserved_bytes = 0, community_pool_bytes = 900000000, global_cap_bytes = 0');
-  assert.equal((await space(u)).available, 0); refused(await send(u), 'platform_limit');
-});
-
 test('AI tools: no credits, one free entitlement with a daily limit, and every stop still works', async () => {
   const u = await member('dealer'), before = sql('select count(*) from public.credit_ledger');
   const r = await reserve(u); assert.deepEqual([r.ok, r.credits, r.provider], [true, 0, 'sim']);
@@ -124,12 +94,10 @@ test('AI tools: no credits, one free entitlement with a daily limit, and every s
   const a = must(await rpc(u, 'ai_access')); assert.deepEqual([a.plan, a.pass], ['community', null]);
 });
 
-test('new accounts stop at the pilot limit and when no reserved part is free', async () => {
+test('new accounts stop at the pilot limit', async () => {
   const hook = ip => sql(`select coalesce(public.before_user_created('{"metadata":{"ip_address":"${ip}"}}'::jsonb)->'error'->>'message', 'ok')`);
   sql(`update media.settings set community_accounts = least(1000, ${accounts()})`); assert.equal(hook('10.0.0.1'), 'community_full');
-  sql(`update media.settings set community_accounts = 1000`);
-  sql(`update media.settings set community_reserved_bytes = 100000, community_pool_bytes = ${accounts() * 1e5 + 1e5}`); assert.equal(hook('10.0.0.2'), 'ok');
-  sql(`update media.settings set community_pool_bytes = ${accounts() * 1e5 + 1e5 - 1}`); assert.equal(hook('10.0.0.3'), 'community_full');
+  sql(`update media.settings set community_accounts = 1000`); assert.equal(hook('10.0.0.2'), 'ok');
   assert.equal(sql(`select column_default from information_schema.columns where table_schema = 'media' and column_name = 'community_accounts'`), '100');
   sql('delete from ai.signup_attempts where true');
 });
@@ -137,10 +105,9 @@ test('new accounts stop at the pilot limit and when no reserved part is free', a
 test('the capacity report is for the administrator only and holds numbers only', async () => {
   const u = await member(), a = await admin(); occupy(u, 7e6);
   assert.equal((await rpc(u, 'admin_community')).ok, false); assert.equal((await rpc(null, 'community_space')).ok, false); assert.equal((await rpc(null, 'admin_community')).ok, false);
-  sql(`update media.settings set community_reserved_bytes = 1000000, community_accounts = 1000, community_pool_bytes = ${accounts() * 1e6 + 6e6 + 3.5e6}`);
   const d = must(await rpc(a, 'admin_community'));
-  assert.deepEqual([d.accounts, d.committed, d.places], [accounts(), accounts() * 1e6 + 6e6, 3]);
-  assert.ok(d.database_bytes > 1e6 && d.over_limit === 0); assert.ok(Object.values(d).every(v => typeof v === 'number'));
+  assert.deepEqual([d.accounts, d.account_limit, d.target, d.parts.hd, d.over_limit], [accounts(), 100, 1000, 7e6, 0]);
+  assert.ok(d.database_bytes > 1e6 && d.tables.length === 8); assert.ok(!JSON.stringify(d).includes(u.id), 'no member is named');
 });
 
 test('roles, second factor and row security do not depend on the free entitlement', async () => {

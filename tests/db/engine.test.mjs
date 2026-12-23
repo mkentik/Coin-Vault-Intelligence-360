@@ -185,7 +185,7 @@ test('sign-up hook limits registrations from one address', () => {
   sql('delete from ai.signup_attempts; update media.settings set community_accounts = 1000, community_reserved_bytes = 0 where id = 1;'); // places: community.test.mjs
   assert.deepEqual([1, 2, 3, 4].map(() => call('203.0.113.7')), ['f', 'f', 'f', 't']);
   assert.equal(call('203.0.113.8'), 'f');
-  sql('update media.settings set community_accounts = 100, community_reserved_bytes = 5000000 where id = 1');
+  sql('update media.settings set community_accounts = 100, community_reserved_bytes = 600000 where id = 1');
 });
 
 // ---------- router ----------

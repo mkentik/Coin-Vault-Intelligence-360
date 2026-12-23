@@ -91,6 +91,12 @@ const mine = a => a.owner === null || a.owner === session()?.user.id;
 const all = () => tx(['assets'], 'readonly', s => s.getAll());
 const save = a => tx(['assets'], 'readwrite', s => { s.put(a); });
 const kinds = ['thumb', 'hd', 'high', 'original'];
+// What the cloud holds of a photograph. Records of earlier versions kept only one list.
+export const inCloud = a => a.cloud ?? (a.state === 'stored' ? a.files : {});
+const FULL = ['hd', 'high', 'original'];
+const localKeys = async () => new Set(await tx(['blobs'], 'readonly', b => b.getAllKeys()));
+// A larger file that exists on this device and nowhere else.
+const onlyCopy = (a, keys) => a.state !== 'removing' && (FULL.some(k => keys.has(a.id + ':' + k) && !inCloud(a)[k]) || (a.state !== 'stored' && keys.has(a.id + ':thumb')));
 const erase = ids => ids.length ? tx(['assets', 'blobs'], 'readwrite', (s, b) => { for (const id of ids) { s.delete(id); for (const k of kinds) b.delete(id + ':' + k); } }) : null;
 
 export async function list(module, ref) { return (await all()).filter(a => mine(a) && a.state !== 'removing' && (!module || a.module === module) && (ref === undefined || a.ref === ref)).sort((a, b) => a.at < b.at ? -1 : 1); }
@@ -112,12 +118,42 @@ export async function remove(ids) {
 export async function prune(refs) { await remove((await list('vault')).filter(a => refs.includes(a.ref)).map(a => a.id)); }
 export async function send(ids) { for (const a of await all()) if (ids.includes(a.id) && ['local', 'pending', 'failed'].includes(a.state)) await save({...a, state: 'pending', tries: 0, next: 0, error: null}); changed(); }
 export async function waiting() { return (await all()).filter(a => mine(a) && ['pending', 'failed', 'local'].includes(a.state)); }
+export async function onlyHere() { const keys = await localKeys(); return (await all()).filter(a => mine(a) && onlyCopy(a, keys)); }
 // Something new that the cloud has not heard of: a photograph that was never tried, or a deletion.
 export async function unsent() { return (await all()).some(a => mine(a) && ['removing', 'pending'].includes(a.state) && !a.tries); }
-// Signing out or changing account: no private photograph stays behind.
+// Signing out: what the cloud also has leaves the device. The only copies stay, hidden, until the same member signs in again.
+export async function hide(user) {
+  const keys = await localKeys(), list = await all(), stay = list.filter(a => onlyCopy(a, keys));
+  await erase(list.filter(a => !stay.includes(a)).map(a => a.id));
+  for (const a of stay) if (a.owner === null) await save({...a, owner: user});
+  await tx(['state'], 'readwrite', s => { s.clear(); }); changed();
+}
+// The cloud copy is gone: the files of this device become new, local photographs. A deleted id is never used again.
+async function detach(list, owner) {
+  const keys = await localKeys();
+  for (const a of list) {
+    const have = kinds.filter(k => keys.has(a.id + ':' + k)); if (a.state === 'removing' || !have.length) { await erase([a.id]); continue; }
+    const id = crypto.randomUUID();
+    await tx(['assets', 'blobs'], 'readwrite', (s, b) => {
+      for (const k of have) { const r = b.get(a.id + ':' + k); r.onsuccess = () => b.put(r.result, id + ':' + k); b.delete(a.id + ':' + k); }
+      s.delete(a.id); s.put({...a, id, owner, cloud: {}, state: a.state === 'local' ? 'local' : 'pending', version: 0, tries: 0, next: 0, error: null, files: Object.fromEntries(Object.entries(a.files).filter(([k]) => have.includes(k)))});
+    });
+  }
+}
+// Files of another account that signed out on this device: only their number is told.
+const ofOthers = a => a.owner !== null && a.owner !== session()?.user.id;
+export async function hidden() { return (await all()).filter(ofOthers).length; }
+export async function dropHidden() { await erase((await all()).filter(ofOthers).map(a => a.id)); changed(); }
+// everything: the account is gone too, so its profile and listing photographs leave the device. Those of the collection stay.
+export async function unlink(everything = false) {
+  const list = (await all()).filter(mine); if (everything) await erase(list.filter(a => a.module !== 'vault').map(a => a.id));
+  await detach(list.filter(a => a.module === 'vault'), null);
+  await tx(['state'], 'readwrite', s => { s.clear(); }); // no event: nothing is to be sent, and the page draws itself again
+}
+// Removes every photograph of this device, for everyone who used it.
 export async function forget() { await tx(['assets', 'blobs', 'state'], 'readwrite', (a, b, s) => { a.clear(); b.clear(); s.clear(); }); changed(); }
 // Copies that the cloud also has. They are fetched again when they are opened.
-export async function freeDevice() { const stored = (await list()).filter(a => a.state === 'stored'); await tx(['blobs'], 'readwrite', b => { for (const a of stored) for (const k of ['hd', 'high']) b.delete(a.id + ':' + k); }); changed(); }
+export async function freeDevice() { const stored = (await list()).filter(a => a.state === 'stored'); await tx(['blobs'], 'readwrite', b => { for (const a of stored) for (const k of ['hd', 'high']) if (inCloud(a)[k]) b.delete(a.id + ':' + k); }); changed(); }
 
 const FN = SUPABASE_URL + '/functions/v1/media';
 async function call(url, options = {}) {
@@ -131,15 +167,25 @@ export const sweep = () => call(FN + '?op=sweep', {method: 'POST'});
 export async function blob(a, kind) {
   const here = await tx(['blobs'], 'readonly', b => b.get(a.id + ':' + kind));
   if (here) return here;
-  if (a.state !== 'stored' || kind === 'original') return null;
+  if (!inCloud(a)[kind]) return null;
   const b = await remote(a.id, kind), user = session()?.user.id;
   if (a.owner === user) await tx(['assets', 'blobs'], 'readwrite', (s, x) => { const r = s.get(a.id); r.onsuccess = () => { if (r.result) x.put(b, a.id + ':' + kind); }; });
   return b;
 }
 
+// The best copy that can be opened from here. small: only the thumbnail was found; the normal photograph is on another device.
+export async function best(a, high = false) {
+  let problem = null;
+  for (const k of high ? ['high', 'hd'] : ['hd']) try { const b = await blob(a, k); if (b) return {blob: b, small: false}; } catch (e) { problem = e; }
+  const b = await blob(a, 'thumb').catch(e => { problem ??= e; }); if (b) return {blob: b, small: true, problem};
+  throw problem ?? new CloudError('photo_missing', 0);
+}
+// The same for a photograph of a listing.
+export async function remoteBest(id) { try { return {blob: await remote(id, 'hd'), small: false}; } catch (e) { if (e.code !== 'unknown_photo') throw e; return {blob: await remote(id, 'thumb'), small: false}; } }
+
 // ---------- synchronisation ----------
 const OPTIONS = 'collectvista-media-options';
-export const options = () => { try { return {mode: 'auto', ...JSON.parse(localStorage.getItem(OPTIONS))}; } catch { return {mode: 'auto'}; } };
+export const options = () => { try { return {mode: 'auto', full: false, ...JSON.parse(localStorage.getItem(OPTIONS))}; } catch { return {mode: 'auto', full: false}; } };
 export const setOptions = o => localStorage.setItem(OPTIONS, JSON.stringify(o));
 export const knowsWifi = () => typeof navigator.connection?.type === 'string';
 export const pause = (tries, random = Math.random()) => Math.min(3600000, 5000 * 2 ** tries) * (0.75 + random / 2);
@@ -152,21 +198,52 @@ async function pull(user) {
     const since = (await tx(['state'], 'readonly', s => s.get('seq:' + user))) ?? 0, r = await rpc('media_changes', {p_since: since});
     if (session()?.user.id !== user) throw problem('interrupted');
     const have = new Map((await all()).map(a => [a.id, a]));
-    await erase(r.assets.filter(a => a.deleted).map(a => a.id));
+    const keys = await localKeys(), gone = r.assets.filter(a => a.deleted && have.has(a.id));
+    await erase(gone.filter(a => !a.wiped).map(a => a.id));
+    await detach(gone.filter(a => a.wiped).map(a => have.get(a.id)), user);
     for (const a of r.assets) {
       const old = have.get(a.id);
       if (a.deleted || old?.state === 'removing') continue;
-      await save({id: a.id, owner: user, module: a.module, ref: a.ref, role: a.role, state: 'stored', tries: 0, next: 0, error: null, version: a.version, width: a.width, height: a.height, at: a.at, sha256: a.sha256, files: a.files, original: old?.original ?? false});
-      if (!a.files.high) await tx(['blobs'], 'readwrite', b => { b.delete(a.id + ':high'); });
+      await save({id: a.id, owner: user, module: a.module, ref: a.ref, role: a.role, state: 'stored', tries: 0, next: 0, error: null, version: a.version, width: a.width, height: a.height, at: a.at, sha256: a.sha256, cloud: a.files, original: old?.original ?? false,
+        files: {...Object.fromEntries(Object.entries(old?.files ?? {}).filter(([k]) => keys.has(a.id + ':' + k))), ...a.files},
+        lean: a.files.high ? false : !!(old?.lean || (old && inCloud(old).high))}); // lean: the member removed the high-detail copy from the cloud, so it is not sent again
     }
     await tx(['state'], 'readwrite', s => { s.put(r.seq, 'seq:' + user); });
     if (!r.more) return;
   }
 }
-async function push(a) {
+// The thumbnail always goes. A listing needs its photograph; for the collection the member chooses.
+export const wanted = (a, full) => ['thumb', ...(a.files.hd && (full || a.module === 'market' || (a.files.high && !a.lean)) ? ['hd'] : []), ...(a.files.high && !a.lean ? ['high'] : [])];
+async function push(a, list) {
   const form = new FormData(); form.set('meta', JSON.stringify({id: a.id, module: a.module, ref: a.ref, role: a.role}));
-  for (const k of ['thumb', 'hd', 'high']) if (a.files[k]) { const b = await tx(['blobs'], 'readonly', s => s.get(a.id + ':' + k)); if (b) form.set(k, b); }
+  for (const k of list) { const b = await tx(['blobs'], 'readonly', s => s.get(a.id + ':' + k)); if (b) form.set(k, b); }
   return (await (await call(FN, {method: 'POST', body: form})).json()).id;
+}
+// Another record of the same photograph: this device's larger files move to it.
+async function merge(a, id) {
+  await tx(['assets', 'blobs'], 'readwrite', (s, b) => {
+    const t = s.get(id);
+    t.onsuccess = () => {
+      for (const k of FULL) { const r = b.get(a.id + ':' + k); r.onsuccess = () => { if (r.result) { const h = b.count(id + ':' + k); h.onsuccess = () => { if (!h.result) b.put(r.result, id + ':' + k); }; } b.delete(a.id + ':' + k); }; }
+      b.delete(a.id + ':thumb'); s.delete(a.id);
+      s.put(t.result ? {...t.result, files: {...a.files, ...t.result.files}, original: t.result.original || a.original} : {...a, id, state: 'stored', error: null, cloud: {}});
+    };
+  });
+}
+// Larger copies of photographs that the cloud already knows. They never fail a synchronisation: without room they simply stay on the device.
+async function larger(user, full, manual) {
+  const keys = await localKeys(), list = (await all()).filter(a => a.owner === user && a.state === 'stored').map(a => ({a, kinds: wanted(a, full).filter(k => !inCloud(a)[k] && keys.has(a.id + ':' + k))})).filter(x => x.kinds.length);
+  const wait = await tx(['state'], 'readonly', s => s.get('larger')); if (!list.length || (!manual && wait > Date.now())) return 0;
+  let n = 0, room = (await rpc('community_space')).available_full;
+  try {
+    for (const {a, kinds: list_} of list) {
+      const bytes = list_.reduce((t, k) => t + a.files[k], 0); if (bytes > room) continue;
+      await push(a, list_); room -= bytes; n++;
+      if (session()?.user.id !== user) break;
+    }
+  } catch { /* tried again later */ }
+  if (n < list.length) await tx(['state'], 'readwrite', s => { s.put(Date.now() + 3600000, 'larger'); });
+  return n;
 }
 let again = false;
 // manual: asked by the person, so it ignores "manual only", Wi-Fi and waiting times. Returns {state, sent}.
@@ -180,7 +257,8 @@ export function syncPhotos({manual = false} = {}) {
     let sent = 0, state = 'ok';
     try {
       const every = await all();
-      await erase(every.filter(a => a.owner && a.owner !== user).map(a => a.id)); // another account used this device
+      const keys = await localKeys();
+      await erase(every.filter(a => a.owner && a.owner !== user && !onlyCopy(a, keys)).map(a => a.id)); // another account used this device: its only copies stay hidden
       for (const a of every) if (a.owner === null) await save({...a, owner: user});
       const gone = every.filter(a => a.state === 'removing' && a.owner === user).slice(0, 500).map(a => a.id);
       if (gone.length) {
@@ -191,10 +269,13 @@ export function syncPhotos({manual = false} = {}) {
       await pull(user);
       for (const a of (await all()).filter(a => a.owner === user && a.state === 'pending' && (manual || a.next <= Date.now())).sort((x, y) => x.at < y.at ? -1 : 1)) {
         try {
-          const id = await push(a); sent++;
+          let list = wanted(a, o.full), id;
+          try { id = await push(a, list); }
+          catch (e) { if (list.length === 1 || !['full_closed', 'storage_full'].includes(e.code)) throw e; list = ['thumb']; id = await push(a, list); } // the larger copy waits for room
+          sent++;
           if (session()?.user.id !== user) return {state: 'interrupted', sent};
-          if (id !== a.id) await erase([a.id]); // the same photograph is already there
-          else await save({...a, state: 'stored', error: null});
+          if (id !== a.id) await merge(a, id); // the same photograph is already there
+          else await save({...a, state: 'stored', error: null, cloud: Object.fromEntries(list.map(k => [k, a.files[k]]))});
         } catch (e) {
           if (e.code === 'photo_deleted') { await erase([a.id]); continue; } // deleted on another device
           const tries = a.tries + 1; state = e.code ?? 'engine_unavailable';
@@ -203,6 +284,7 @@ export function syncPhotos({manual = false} = {}) {
         }
       }
       if (sent) await pull(user);
+      if (state === 'ok') { const n = await larger(user, o.full, manual); sent += n; if (n) await pull(user); }
       if (state === 'ok') await tx(['state'], 'readwrite', x => { x.put(new Date().toISOString(), 'last'); });
     } catch (e) { state = e.code ?? 'engine_unavailable'; }
     changed(); return {state, sent};

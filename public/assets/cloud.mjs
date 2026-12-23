@@ -240,6 +240,8 @@ export const MESSAGES = {
   upload_limit: ['Έφτασες το όριο ανεβασμάτων της ημέρας ή του μήνα. Θα ξαναδοκιμάσω αργότερα.', 'You reached the upload limit of the day or month. It will be tried again later.'],
   download_limit: ['Έφτασες το όριο λήψεων της ημέρας.', 'You reached the download limit of the day.'],
   platform_limit: ['Ο κοινός δωρεάν χώρος ή το όριο χρήσης της πλατφόρμας εξαντλήθηκε. Η φωτογραφία μένει στη συσκευή. Δεν έγινε καμία χρέωση. Δοκίμασε αργότερα.', 'The shared free space or the usage limit of the platform is used up. The photo stays on the device. Nothing was charged. Try again later.'],
+  full_closed: ['Ο κοινός χώρος για κανονικές φωτογραφίες είναι γεμάτος. Η μικρογραφία ανεβαίνει και η κανονική φωτογραφία μένει στη συσκευή.', 'The shared space for normal photos is full. The thumbnail is uploaded and the normal photo stays on the device.'],
+  full_elsewhere: ['Εδώ υπάρχει μόνο η μικρογραφία. Η κανονική φωτογραφία βρίσκεται στη συσκευή όπου την πρόσθεσες.', 'Only the thumbnail is here. The normal photo is on the device where you added it.'],
   photo_limit: ['Έφτασες το όριο φωτογραφιών: 12 ανά αντικείμενο και 8 ανά αγγελία.', 'You reached the photo limit: 12 per item and 8 per listing.'],
   photo_type: ['Το αρχείο δεν είναι φωτογραφία JPEG, PNG, WebP ή HEIC.', 'The file is not a JPEG, PNG, WebP or HEIC photo.'],
   photo_damaged: ['Η φωτογραφία δεν διαβάζεται. Το αρχείο έχει πρόβλημα.', 'The photo cannot be read. The file is damaged.'],

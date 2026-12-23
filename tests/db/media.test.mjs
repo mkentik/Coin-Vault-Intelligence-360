@@ -10,7 +10,7 @@ const sql = q => execFileSync('psql', [DB_URL, '-v', 'ON_ERROR_STOP=1', '-Atc', 
 const must = r => { assert.ok(r.ok, JSON.stringify(r.data)); return r.data; };
 const fails = (r, code) => { assert.equal(r.ok, false, JSON.stringify(r.data)); assert.equal(r.data.message, code); };
 const FN = API + '/functions/v1/media';
-beforeEach(() => sql(`delete from media.settings; insert into media.settings (uploads_open, sync_open, community_reserved_bytes, community_pool_bytes) values (true, true, 0, 900000000); delete from media.totals; delete from media.assets; update market.settings set is_open = true`));
+beforeEach(() => sql(`delete from media.settings; insert into media.settings (uploads_open, sync_open) values (true, true); delete from media.totals; delete from media.assets; update market.settings set is_open = true`));
 
 let n = 1;
 const head = u => ({apikey: PUBLISHABLE, ...(u ? {Authorization: 'Bearer ' + u.token} : {})});
@@ -95,7 +95,7 @@ test('the storage API cannot be used directly, with any file name or method', as
 test('SVG, programs, false types, oversized and cut files are refused and count as failures', async () => {
   const u = await member(), good = sampleJpeg({seed: 900}), before = objects(), t = s => new TextEncoder().encode(s);
   for (const bad of [t('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'), t('MZ' + '\0'.repeat(100)), good.slice(0, 60), sampleJpeg({width: 60000, height: 60000})]) fails(await send(u, {files: {thumb: good, hd: bad}}), 'invalid_photo');
-  fails(await send(u, {files: {thumb: sampleJpeg({pad: 70000}), hd: good}}), 'photo_too_large'); fails(await send(u, {files: {thumb: good, hd: sampleJpeg({pad: 950000})}}), 'photo_too_large');
+  fails(await send(u, {files: {thumb: sampleJpeg({pad: 30000}), hd: good}}), 'photo_too_large'); fails(await send(u, {files: {thumb: good, hd: sampleJpeg({pad: 950000})}}), 'photo_too_large');
   fails(await send(u, {files: {thumb: good, hd: good, high: sampleJpeg({pad: 7300000})}}), 'photo_too_large');
   fails(await send(u, {files: {hd: good}}), 'invalid_photo'); fails(await send(u, {meta: {id: '../../x', module: 'vault', ref: '', role: 'front'}}), 'invalid_photo');
   fails(await send(u, {ref: 'not-my-item'}), 'invalid_photo'); fails(await send(u, {module: 'blog'}), 'invalid_photo');
@@ -114,7 +114,7 @@ test('parallel uploads at the edge of the allowance: only what fits is stored', 
 
 test('the platform cap, the daily and monthly limits, the shared space and the spending ceiling each stop an upload', async () => {
   const u = await member();
-  for (const [set, reason] of [['global_cap_bytes = 100', 'platform_limit'], ['global_day_upload_bytes = 100', 'platform_limit'], ['global_month_upload_bytes = 100', 'platform_limit'], ['community_reserved_bytes = 0, community_pool_bytes = 100', 'platform_limit'],
+  for (const [set, reason] of [['global_cap_bytes = 100', 'platform_limit'], ['global_day_upload_bytes = 100', 'platform_limit'], ['global_month_upload_bytes = 100', 'platform_limit'], ['restrict_bytes = 100', 'full_closed'],
     ['user_day_upload_bytes = 100', 'upload_limit'], ['user_month_upload_bytes = 100', 'upload_limit'], ['user_day_files = 0', 'upload_limit']]) {
     sql(`delete from media.settings; insert into media.settings (uploads_open, sync_open) values (true, true); update media.settings set ${set}`); fails(await send(u), reason);
   }
@@ -163,7 +163,7 @@ test('deleting an item, the cloud collection or the account erases the photograp
 
 test('objects that nobody knows are found and erased', async () => {
   const u = await member(); must(await send(u)); const lost = sql(`select f.id from media.files f join media.assets a on a.id = f.asset_id where a.user_id = '${u.id}' limit 1`), before = objects();
-  sql(`alter table media.files disable trigger to_trash; delete from media.files where id = '${lost}'; alter table media.files enable trigger to_trash; update storage.objects set created_at = now() - interval '1 hour' where name = '${lost}'`);
+  sql(`alter table media.files disable trigger to_trash; delete from media.files where id = '${lost}'; alter table media.files enable trigger to_trash; update storage.objects set created_at = now() - interval '1 hour' where name = '${lost}'; update media.provider_state set checked_at = '-infinity'`);
   await fetch(FN + '?op=sweep', {method: 'POST', headers: head(u)}); assert.equal(objects(), before - 1);
 });
 
@@ -196,7 +196,7 @@ test('marketplace: a photograph is seen only while its listing is approved, and 
 test('the administrator changes limits within safe bounds; members cannot, and every change is recorded', async () => {
   const c = await admin(), u = await member();
   for (const [fn, args] of [['admin_media'], ['admin_media_settings', {p: {uploads_open: true}}]]) fails(await rpc(u, fn, args), 'admin_requires_role_and_mfa');
-  for (const p of [{}, {id: 2}, {unknown: 1}, {global_cap_bytes: 950000000}, {uploads_open: null}, {spend_cap_micro: -1}]) fails(await rpc(c, 'admin_media_settings', {p}), 'invalid_setting');
+  for (const p of [{}, {id: 2}, {unknown: 1}, {global_cap_bytes: 950000001}, {restrict_bytes: 900000001}, {notice_bytes: 800000001}, {community_accounts: 1001}, {uploads_open: null}, {spend_cap_micro: -1}]) fails(await rpc(c, 'admin_media_settings', {p}), 'invalid_setting');
   must(await rpc(c, 'admin_media_settings', {p: {uploads_open: false, global_cap_bytes: 500000000}}));
   const d = must(await rpc(c, 'admin_media')); assert.deepEqual([d.settings.uploads_open, d.settings.global_cap_bytes, d.settings.sync_open], [false, 500000000, true]);
   assert.ok(Number(sql(`select count(*) from audit.log where action = 'media_settings' and actor_id = '${c.id}'`)) >= 1);

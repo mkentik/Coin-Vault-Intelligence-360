@@ -1,4 +1,4 @@
--- Community Free Stage A (migration 11), checks for a REAL project (staging). It ends with an exception, so the database undoes everything.
+-- Community Free Stage A (migrations 11 and 12), checks for a REAL project (staging). It ends with an exception, so the database undoes everything.
 -- The "error" it returns is the report: {"pass": n, "failed": [...]}. No file is uploaded: the provider's list gets temporary rows.
 do $test$
 declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); u uuid; p1 uuid := gen_random_uuid(); x text; r jsonb; checks jsonb := '[]'; before_md5 text; f jsonb;
@@ -17,7 +17,7 @@ begin
     return res;
   end $f$;
   -- The owner opened uploads and synchronisation on staging, so only what must stay closed is checked.
-  checks := checks || jsonb_build_object('nothing for sale, no spending', (select not packages_open and spend_cap_micro = 0 and global_cap_bytes <= 900000000 and community_pool_bytes = 600000000 and community_reserved_bytes = 5000000 and community_accounts = 100 from media.settings));
+  checks := checks || jsonb_build_object('nothing for sale, no spending', (select not packages_open and spend_cap_micro = 0 and global_cap_bytes = 950000000 and restrict_bytes = 900000000 and notice_bytes = 800000000 and target_accounts = 1000 and community_reserved_bytes = 600000 and community_accounts = 100 from media.settings));
   begin update media.settings set packages_open = true where id = 1; checks := checks || jsonb_build_object('sales switch refused', false);
   exception when check_violation then checks := checks || jsonb_build_object('sales switch refused', true); end;
   checks := checks || jsonb_build_object('bucket private', (select not public from storage.buckets where id = 'media'));
@@ -48,7 +48,7 @@ begin
   x := pg_temp.call(b, 'authenticated', format('select public.media_open(%L, ''hd'')::text', p1)); checks := checks || jsonb_build_object('other member refused', x = 'ERR:unknown_photo');
   x := pg_temp.call(b, 'authenticated', 'select public.media_changes(0)::text'); checks := checks || jsonb_build_object('other member lists nothing', jsonb_array_length(x::jsonb->'assets') = 0);
   x := pg_temp.call(a, 'authenticated', 'select public.media_storage()::text'); checks := checks || jsonb_build_object('usage counted', (x::jsonb->>'used')::bigint = 201000 and (x::jsonb->>'included')::bigint = 25000000 and (x::jsonb->>'extra')::bigint = 0);
-  x := pg_temp.call(a, 'authenticated', 'select public.community_space()::text'); checks := checks || jsonb_build_object('shared space shown', (x::jsonb->>'limit')::bigint = 25000000 and (x::jsonb->>'reserved')::bigint = 5000000 and (x::jsonb->>'available')::bigint between 4799000 and 24799000);
+  x := pg_temp.call(a, 'authenticated', 'select public.community_space()::text'); checks := checks || jsonb_build_object('shared space shown', (x::jsonb->>'limit')::bigint = 25000000 and (x::jsonb->>'reserved')::bigint = 600000 and (x::jsonb->>'available')::bigint between 599000 and 24799000);
   foreach x in array array['public.start_discovery_pass()', 'public.media_order(''p1'', ''monthly'', true, gen_random_uuid())', format('public.admin_grant_credits(%L, 1, ''x'')', a), format('public.admin_set_test_plan(%L, ''starter'')', a), 'public.admin_ai_plan(''starter'', 1, 1, 1)', format('public.admin_media_package(%L, ''cancel'')', gen_random_uuid())] loop
     checks := checks || jsonb_build_object('closed ' || split_part(x, '(', 1), pg_temp.call(a, 'authenticated', 'select ' || x || '::text') like 'ERR:permission denied%');
   end loop;
@@ -60,7 +60,7 @@ begin
   x := pg_temp.call(a, 'authenticated', 'select public.admin_media()::text'); checks := checks || jsonb_build_object('admin page refused', x like 'ERR:%');
   x := pg_temp.call(null, 'anon', 'select public.media_storage()::text'); checks := checks || jsonb_build_object('visitor refused', x like 'ERR:permission denied%');
   update media.settings set global_cap_bytes = 201500 where id = 1;
-  r := public.media_reserve(a, jsonb_set(jsonb_set(f, '{id}', to_jsonb(gen_random_uuid())), '{files,1,sha256}', to_jsonb(repeat('c', 64)))); checks := checks || jsonb_build_object('platform cap', r->>'reason' = 'platform_limit');
+  r := public.media_reserve(a, replace(replace(replace(f::text, repeat('a', 64), repeat('c', 64)), repeat('b', 64), repeat('d', 64)), p1::text, gen_random_uuid()::text)::jsonb); checks := checks || jsonb_build_object('platform cap', r->>'reason' = 'platform_limit');
   perform pg_temp.call(a, 'authenticated', format('select public.media_remove(array[%L]::uuid[])::text', p1));
   checks := checks || jsonb_build_object('deleted and queued for erasing', (select status = 'deleted' from media.assets where id = p1) and (select count(*) >= 2 from media.trash));
   checks := checks || jsonb_build_object('other data unchanged', before_md5 = (select md5(coalesce(string_agg(to_jsonb(v)::text, '' order by v.user_id, v.id), '')) from public.vault_items v where user_id not in (a, b)));

@@ -171,7 +171,7 @@ $('import').addEventListener('change', async e => {
   } finally { e.target.value = ''; }
 });
 $('clear').addEventListener('click', () => {
-  if (!confirm(L('Να διαγραφούν οριστικά όλα τα τοπικά αντικείμενα;', 'Permanently delete all local items?'))) return;
+  if (!confirm(L(FEATURES.media ? 'Να διαγραφούν οριστικά όλα τα τοπικά αντικείμενα και οι φωτογραφίες τους; Οι κανονικές φωτογραφίες που υπάρχουν μόνο εδώ χάνονται.' : 'Να διαγραφούν οριστικά όλα τα τοπικά αντικείμενα;', FEATURES.media ? 'Permanently delete all local items and their photos? Normal photos that exist only here are lost.' : 'Permanently delete all local items?'))) return;
   try { localStorage.removeItem(key); if (FEATURES.media) photos.forget().catch(report); rows = []; available = true; reset(); render(); say('Διαγράφηκαν τα τοπικά δεδομένα.', 'Local data deleted.'); }
   catch (e) { report(e); }
 });
