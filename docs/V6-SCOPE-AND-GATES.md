@@ -23,7 +23,7 @@ Use the earlier V3 development pack as reference, not as permission to overwrite
 | Variant and rarity | planned | sourced reference / uncertainty |
 | Grading assistant | planned | no guarantee or certification |
 | Authenticity/provenance | planned | expert review; proof limitations |
-| Valuation intelligence | planned | comparable sold data + source licenses |
+| Valuation intelligence | user-typed sales with sources, range and confidence on staging, owner review pending, not on production; no catalog or shared price data (docs/PHASE4-REPORT.md) | owner acceptance; source licenses for shared data |
 | Price watch and trends | planned | licensed dated series |
 | Marketplace | informational page only | verified sellers, moderation, legal |
 | Offers/messages | planned | abuse prevention, privacy |
