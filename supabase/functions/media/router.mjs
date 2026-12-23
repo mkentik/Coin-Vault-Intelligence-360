@@ -1,6 +1,6 @@
 // Photographs: checks the bytes, asks the database for space, stores, and confirms. Fails closed at every step.
 import {clean} from './image.mjs';
-const MAX = {thumb: 60000, hd: 900000, high: 6000000}, EDGE = {thumb: 400, hd: 2400, high: 5000}, BODY = 7200000;
+const MAX = {thumb: 30000, hd: 900000, high: 6000000}, EDGE = {thumb: 400, hd: 2400, high: 5000}, BODY = 7200000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ROLES = ['front', 'reverse', 'edge', 'certificate', 'detail', 'profile'];
 const no = (status, message) => ({status, body: {message}});
@@ -45,10 +45,11 @@ async function upload(req, token, deps) {
     files: files.map(f => ({kind: f.kind, mime: f.mime, bytes: f.bytes.length, sha256: f.sha256, width: f.width, height: f.height}))}});
   if (!held.ok || !held.data) return no(503, 'engine_unavailable');
   if (!held.data.ok) return no(409, held.data.reason);
-  if (held.data.state === 'reserved') {
-    const saved = await Promise.all(files.map(f => deps.store.put(held.data.files[f.kind], f.bytes, f.mime)));
-    if (saved.includes(false)) return fail(503, 'upload_failed', held.data.files.hd);
-    const done = await deps.serviceRpc('media_finalize', {p_user: user, p_id: meta.id, p_object: held.data.files.hd});
+  if (held.data.state === 'reserved') { // only the copies that the cloud does not have yet
+    const names = held.data.files, object = Object.values(names)[0];
+    const saved = await Promise.all(files.filter(f => names[f.kind]).map(f => deps.store.put(names[f.kind], f.bytes, f.mime)));
+    if (saved.includes(false)) return fail(503, 'upload_failed', object);
+    const done = await deps.serviceRpc('media_finalize', {p_user: user, p_id: held.data.id, p_object: object});
     if (!done.ok || !done.data) return no(503, 'engine_unavailable'); // the reservation expires by itself
     if (!done.data.ok) return no(409, done.data.reason);
   }

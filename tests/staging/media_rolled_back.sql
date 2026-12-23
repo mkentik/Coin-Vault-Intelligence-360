@@ -1,3 +1,4 @@
+-- History: valid until migration 10. After migration 11 use community_rolled_back.sql.
 -- Phase 5A.1, checks for a REAL project (staging). It ends with an exception, so the database undoes everything.
 -- The "error" it returns is the report: {"pass": n, "failed": [...]}. No file is uploaded: the provider's list gets temporary rows.
 do $test$

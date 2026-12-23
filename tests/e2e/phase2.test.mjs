@@ -210,12 +210,13 @@ run('sign out can remove the local copy; export and account deletion work', asyn
   assert.ok(await stored(page), 'the device keeps its copy');
 });
 
-run('discovery pass shows 3 credits and no payment control exists', async () => {
-  const user = await createUser('pass'), page = await device();
+run('the account is free: no plan, credit, trial, price or payment control', async () => {
+  const user = await createUser('free'), page = await device();
   await login(page, user);
-  await button(page, 'Ενεργοποίηση Discovery Pass (7 ημέρες, 3 credits)').click();
-  await page.getByText('Credits: 3.').waitFor();
-  assert.equal(await page.getByRole('button', {name: /αγορά|πληρωμ|συνδρομή/i}).count(), 0);
+  await page.getByText('Όλοι οι λογαριασμοί έχουν τα ίδια δωρεάν εργαλεία.').waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(), /credits|Discovery|Starter|Dealer|τον μήνα|€/i);
+  if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + '/community-account.png', fullPage: true});
+  assert.equal(await page.getByRole('button', {name: /αγορά|πληρωμ|συνδρομή|ενεργοποίηση Disc/i}).count(), 0);
 });
 
 run('admin page: refused to a normal user, works for an admin after TOTP', async () => {
@@ -234,8 +235,8 @@ run('admin page: refused to a normal user, works for an admin after TOTP', async
   await go(admin, '/admin/');
   await admin.getByText('Η δημόσια εγγραφή είναι κλειστή.').waitFor();
   const row = admin.locator('article').filter({hasText: normal.email});
-  await row.getByRole('button', {name: 'Προσθήκη credits'}).click();
-  await row.getByText('Credits: 3').waitFor();
+  await row.getByRole('button', {name: 'Αναστολή'}).waitFor();
+  assert.doesNotMatch(await admin.locator('main').innerText(), /credits|Discovery|Starter|πλάνο/i);
 });
 
 run('iPad: account, app and admin pages fit and every control has a name', async () => {
@@ -299,8 +300,7 @@ run('signed in, the account and admin pages have no Greek left in English', asyn
   sql(`insert into public.user_roles(user_id, role) values ('${boss.id}', 'admin')`);
   await login(page, boss);
   await button(page, 'English').click();
-  await button(page, 'Start the Discovery Pass (7 days, 3 credits)').click();
-  await page.getByText('Credits: 3.').waitFor();
+  await page.getByText('All accounts have the same free tools.').waitFor();
   assert.deepEqual(await greekLeft(page), [], 'account');
   await button(page, 'Turn on the second factor').click();
   const secret = (await page.getByText('Key: ').textContent()).replace('Key: ', '');

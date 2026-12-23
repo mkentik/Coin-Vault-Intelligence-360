@@ -6,6 +6,10 @@ Formerly CoinVault Intelligence 360. The existing repository, Worker URLs, stora
 
 ---
 
+> **Branch `community-free-stage-a`:** Community Free Edition, Stage A. Ένα δωρεάν δικαίωμα για όλους και τοπική εισαγωγή CSV. Δες `docs/COMMUNITY-FREE-STAGE-A-REPORT.md`.
+>
+> **Branch `hybrid-storage-engine`:** Hybrid Storage Engine πάνω στο Stage A, μόνο για staging. Δες `docs/HYBRID-STORAGE-REPORT.md`. Δοκιμή φόρτου σε τοπική βάση: `node tests/load/hybrid.mjs 250`.
+
 > **Branch `phase2-auth-vault` (V6.1):** λογαριασμοί και cloud συλλογή με Supabase, σε δοκιμή. Δες `docs/PHASE2-REPORT.md`, `docs/PHASE2-STAGING.md` και `docs/FEATURE-INVENTORY.md`. Το κείμενο παρακάτω περιγράφει το Phase 1.
 
 # CollectVista 360 V6.0 — Phase 1 / Alpha

@@ -5,9 +5,6 @@ def t(el,en,tag='span',attrs=''):
     """Greek text with its English version; site.js swaps them."""
     return f'<{tag}{attrs} data-en="{escape(en,quote=True)}">{escape(el)}</{tag}>'
 
-PLAN_EN=['An organised collection and basic estimates.','Comparisons and more tools.','Analyses with sources.','Tools for professional dealers.']
-# Photo storage of each plan. The server enforces the same numbers (media.entitlements).
-SPACE={'Starter':'100 MB','Collector':'500 MB','Intelligence':'2 GB','Dealer':'5 GB'}
 ART='/assets/home/'
 
 def slot(i,c):
@@ -19,7 +16,7 @@ def row(el,en,desc,desc_en,available):
     tag=t('Διαθέσιμο','Available',attrs=' class="tag now"') if available else t('Σύντομα','Soon',attrs=' class="tag"')
     return '<li>'+t(el,en,'h3')+t(desc,desc_en,'p')+tag+'</li>'
 
-def body(cloud,signup_open,plans,categories,book_url,link,grid,journal,socials):
+def body(cloud,signup_open,categories,book_url,link,grid,journal,socials):
     items=categories
     soon=t('Σύντομα','Soon',attrs=' class="tag"')
     signup=('<a class="btn" href="/account/">'+(t('Δωρεάν εγγραφή','Free sign-up') if signup_open else t('Σύνδεση μελών','Member sign-in'))+'</a>' if cloud else
@@ -52,12 +49,10 @@ def body(cloud,signup_open,plans,categories,book_url,link,grid,journal,socials):
         +'<a class="btn" href="/marketplace/">'+t('Δες το σχέδιο','See the plan')+'</a></div>'
         +f'<figure class="listing"><img src="{ART}coin.webp" alt=""><ul>'+checks+'</ul>'
         +t('Παράδειγμα αγγελίας με ενδεικτική εικόνα. Το αντικείμενο δεν πωλείται.','Example listing with an illustrative image. The item is not for sale.','figcaption')+'</figure></div></section>')
-    cards=''.join(f'<li><h3>{n}</h3><p class="price">€{m}<small> '+t('τον μήνα','a month')+f'</small></p><p>€{y} '+t('τον χρόνο','a year')+f'</p><p>{c} credits '+t('τον μήνα','a month')+'</p><p>'+SPACE[n]+' '+t('για φωτογραφίες','for photos')+'</p>'+t(d+'.',d_en,'p')+'</li>'
-        for (n,m,y,c,d),d_en in zip(plans,PLAN_EN))
-    pricing=('<section><div class="w">'+t('Συνδρομές','Plans','h2')
-        +t('Προτεινόμενες τιμές. Η αγορά δεν έχει ανοίξει και δεν γίνεται καμία χρέωση. Σχεδιάζουμε και Discovery Pass: 7 ημέρες με 3 credits και 25 MB για φωτογραφίες.',
-           'Proposed prices. Purchasing is not open and nothing is charged. A Discovery Pass is also planned: 7 days with 3 credits and 25 MB for photos.','p')
-        +'<ul class="plans">'+cards+'</ul></div></section>')
+    pricing=('<section><div class="w">'+t('Community Free Edition','Community Free Edition','h2')
+        +t('Δωρεάν τοπική συλλογή χωρίς συνδρομή. Cloud και marketplace σε ελεγχόμενη ανάπτυξη. Η μελλοντική προαιρετική χρήση προσωπικού AI μπορεί να χρεώνεται από τον πάροχο στον χρήστη.',
+           'Free local collection, with no subscription. Cloud and marketplace are in controlled development. Future optional personal AI use may be billed by the provider to the user.','p')
+        +link('/pricing/',('Δωρεάν πρόσβαση','Free access'))+'</div></section>')
     chips=''.join(t(a,b,'li') for a,b in [('Αυθεντικότητα','Authenticity'),('Αποτίμηση','Valuation'),('Σπανιότητα','Rarity'),('Αποθήκευση','Storage'),('Grading','Grading'),('Checklist','Checklist')])
     book=(f'<section class="band"><div class="w bookrow"><img src="{ART}book.webp" alt="Εξώφυλλο του βιβλίου The Gold Sovereign Blueprint" data-en-alt="Cover of the book The Gold Sovereign Blueprint"><div><h2>The Gold Sovereign Blueprint</h2>'
         +t('Ο οδηγός του Captain Collector, του Μάνου Κεντικελένη, για τις χρυσές λίρες.','The guide to gold sovereigns by Manos Kentikelenis, Captain Collector.','p')

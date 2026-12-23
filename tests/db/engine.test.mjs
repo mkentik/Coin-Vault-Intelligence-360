@@ -20,8 +20,8 @@ beforeEach(() => {
 
 const must = r => { assert.ok(r.ok, JSON.stringify(r.data)); return r.data; };
 async function admin() { const u = await createUser('admin'); sql(`insert into public.user_roles(user_id, role) values ('${u.id}', 'admin')`); return withMfa(u); }
-async function trialUser() { const u = await createUser('t'); must(await rpc(u, 'start_discovery_pass')); return u; }
-async function planUser(plan = 'collector') { const u = await createUser('p'); sql(`insert into public.subscriptions(user_id, plan_id, status) values ('${u.id}', '${plan}', 'test')`); return u; }
+// Everybody has the one free entitlement; old plans no longer matter (tests/db/community.test.mjs).
+const trialUser = () => createUser('t'), planUser = trialUser;
 const reserve = async (u, o = {}) => must(await service('ai_reserve', {p_user: u.id, p_action: 'identify', p_key: randomUUID(), p_hash: randomUUID(), p_advanced: false, p_images: 0, ...o}));
 const settle = async (id, o = {}) => must(await service('ai_settle', {p_id: id, p_outcome: 'ok', p_input_tokens: 500, p_output_tokens: 100, p_images: 0, p_billed_retries: 0, p_latency_ms: 10, p_result: {text: 'x'}, p_error: null, ...o}));
 const balance = async u => must(await rpc(u, 'my_credits'));
@@ -40,7 +40,7 @@ test('the migration starts with the kill switch on, so nothing can be spent', as
   assert.deepEqual(await reserve(u), {ok: false, reason: 'kill_switch'});
   const r = await ask(u, request());
   assert.equal(r.body.demo, true);
-  assert.equal(await balance(u), 3);
+  assert.equal(await balance(u), 0);
   assert.equal(committed(), 0);
 });
 
@@ -65,7 +65,7 @@ test('a reservation holds the worst case and settlement records the actual cost'
   // 4000 input x 0.10 + 800 output x 0.50 = 800 micro, x 2 attempts, +10% currency, +24% tax.
   assert.equal(r.reserved_micro, 2183);
   assert.equal(committed(), 2183);
-  assert.equal(await balance(u), 2);
+  assert.equal(await balance(u), 0);
   await settle(r.id); // 500 x 0.10 + 100 x 0.50 = 100 micro, +10%, +24%
   assert.equal(committed(), 137);
   await settle(r.id, {p_input_tokens: 4000}); // a second settlement changes nothing
@@ -80,7 +80,7 @@ test('the same key never charges twice, and a key cannot be reused for another i
   const again = await reserve(u, {p_key: key, p_hash: hash});
   assert.deepEqual([again.replay, again.id, again.status], [true, first.id, 'settled']);
   assert.deepEqual(await reserve(u, {p_key: key, p_hash: 'other'}), {ok: false, reason: 'idempotency_conflict'});
-  assert.equal(await balance(u), 2);
+  assert.equal(await balance(u), 0);
 });
 
 test('ten parallel requests from one user give one reservation', async () => {
@@ -110,47 +110,12 @@ test('monthly, user and plan limits stop a request', async () => {
   assert.equal(committed(), 0);
 });
 
-test('insufficient credits, expired trial and no entitlement are refused', async () => {
-  const u = await trialUser();
-  for (let i = 0; i < 3; i++) await settle((await reserve(u)).id);
-  assert.equal((await reserve(u)).reason, 'insufficient_credits');
-  const old = await trialUser();
-  sql(`update public.discovery_passes set started_at = now() - interval '8 days', expires_at = now() - interval '1 day' where user_id = '${old.id}';
-       set session_replication_role = replica; update public.credit_ledger set expires_at = now() - interval '1 day' where user_id = '${old.id}'`);
-  assert.equal((await reserve(old)).reason, 'trial_expired');
-  assert.equal((await reserve(await createUser())).reason, 'no_entitlement');
-});
-
-test('a trial can never cost more than its total limit', async () => {
-  const u = await trialUser();
-  sql('update ai.settings set trial_total_cap_micro = 2300');
-  await settle((await reserve(u)).id); // actual 137
-  assert.equal((await reserve(u)).reason, 'trial_limit'); // 137 + 2183 > 2300
-});
-
-test('one Discovery Pass per email, also after the account is deleted', async () => {
-  const u = await trialUser();
-  must(await rpc(u, 'delete_my_account', {p_confirm: 'DELETE'}));
-  const made = await createUser('again');
-  sql(`update auth.users set email = '${u.email.toUpperCase()}' where id = '${made.id}'`);
-  const r = await rpc(made, 'start_discovery_pass');
-  assert.match(JSON.stringify(r.data), /pass_already_used/);
-});
-
-test('trial starts stop at the daily limit and when the trial budget is used up', async () => {
-  await trialUser();
-  sql('update ai.settings set trial_starts_per_day = 1');
-  assert.match(JSON.stringify((await rpc(await createUser(), 'start_discovery_pass')).data), /trial_rate_limited/);
-  sql('update ai.settings set trial_starts_per_day = 100, trial_pool_monthly_micro = 30000');
-  assert.match(JSON.stringify((await rpc(await createUser(), 'start_discovery_pass')).data), /trial_budget_unavailable/);
-});
-
-test('a failed, unbilled call returns the money and the credit', async () => {
+test('a failed, unbilled call returns the money', async () => {
   const u = await trialUser();
   const r = await reserve(u);
   await settle(r.id, {p_outcome: 'failed_unbilled', p_error: 'rejected'});
   assert.equal(committed(), 0);
-  assert.equal(await balance(u), 3);
+  assert.equal(await balance(u), 0);
 });
 
 test('an unknown outcome and an abandoned reservation keep the worst-case cost', async () => {
@@ -158,7 +123,6 @@ test('an unknown outcome and an abandoned reservation keep the worst-case cost',
   const a = await reserve(u);
   await settle(a.id, {p_outcome: 'unknown', p_error: 'timeout'});
   assert.equal(committed(), 2183);
-  assert.equal(await balance(u), 35);
   const b = await reserve(u);
   sql(`update ai.reservations set expires_at = now() - interval '1 second' where id = '${b.id}'`);
   const c = await reserve(u);
@@ -199,30 +163,10 @@ test('deleting an account keeps the company cost without the person', async () =
   assert.equal(sql(`select count(*) from ai.reservations`), '0');
 });
 
-test('plan credits are granted once a month and end with the month', async () => {
-  const u = await planUser('starter');
-  await settle((await reserve(u)).id);
-  await settle((await reserve(u)).id);
-  assert.equal(await balance(u), 13);
-  assert.equal(sql(`select count(*) from public.credit_ledger where user_id = '${u.id}' and reason = 'plan_month'`), '1');
-  assert.equal(sql(`select count(*) from public.credit_ledger where user_id = '${u.id}' and expires_at is null`), '0');
-});
-
-test('the advanced model needs a plan that allows it and costs more credits', async () => {
-  assert.equal((await reserve(await planUser('collector'), {p_advanced: true})).reason, 'advanced_not_permitted');
-  const u = await planUser('intelligence');
-  const r = await reserve(u, {p_advanced: true});
-  assert.deepEqual([r.model, r.credits], ['sim-advanced', 3]);
-});
-
-test('admin: configure prices, limits and the kill switch, reconcile and see the numbers', async () => {
+test('admin: configure limits and the kill switch, reconcile and see the numbers', async () => {
   const a = await admin();
   const u = await planUser();
-  const used = must(await rpc(a, 'admin_ai_dashboard')).credits.used_month;
   await settle((await reserve(u)).id);
-  must(await rpc(a, 'admin_ai_plan', {p_id: 'starter', p_monthly_cents: 349, p_annual_cents: 3499, p_monthly_credits: 20}));
-  assert.equal(sql("select monthly_cents, purchasable from public.plans where id = 'starter'"), '349|f');
-  must(await rpc(a, 'admin_ai_plan', {p_id: 'starter', p_monthly_cents: 299, p_annual_cents: 2999, p_monthly_credits: 15}));
   must(await rpc(a, 'admin_ai_configure', {p_settings: {kill_switch: true}}));
   assert.equal((await reserve(u)).reason, 'kill_switch');
   assert.ok(!(await rpc(a, 'admin_ai_configure', {p_settings: {trial_total_cap_micro: 40000}})).ok);
@@ -231,7 +175,6 @@ test('admin: configure prices, limits and the kill switch, reconcile and see the
   assert.equal(committed(), 200);
   const d = must(await rpc(a, 'admin_ai_dashboard'));
   assert.equal(d.spend.month_micro, 200);
-  assert.equal(d.credits.used_month, used + 1);
   assert.equal(d.limits.external_budget_micro, 0);
   assert.ok(d.users.total >= 2 && d.plans.length === 4 && d.providers.length > 0);
   assert.match(sql('select string_agg(action, \',\') from audit.log'), /ai_configure/);
@@ -239,9 +182,10 @@ test('admin: configure prices, limits and the kill switch, reconcile and see the
 
 test('sign-up hook limits registrations from one address', () => {
   const call = ip => sql(`select public.before_user_created('{"metadata":{"ip_address":"${ip}"}}'::jsonb) ? 'error'`);
-  sql('delete from ai.signup_attempts');
+  sql('delete from ai.signup_attempts; update media.settings set community_accounts = 1000, community_reserved_bytes = 0 where id = 1;'); // places: community.test.mjs
   assert.deepEqual([1, 2, 3, 4].map(() => call('203.0.113.7')), ['f', 'f', 'f', 't']);
   assert.equal(call('203.0.113.8'), 'f');
+  sql('update media.settings set community_accounts = 100, community_reserved_bytes = 600000 where id = 1');
 });
 
 // ---------- router ----------
@@ -272,10 +216,10 @@ test('router: calculations are free and need no model', async () => {
 test('router: simulated answer, then the same input comes from the cache for free', async () => {
   const u = await trialUser();
   const first = await ask(u, request());
-  assert.deepEqual([first.status, first.body.source, first.body.simulated, first.body.credits], [200, 'model', true, 1]);
+  assert.deepEqual([first.status, first.body.source, first.body.simulated, first.body.credits], [200, 'model', true, 0]);
   const second = await ask(u, request());
   assert.deepEqual([second.body.source, second.body.credits], ['cache', 0]);
-  assert.equal(await balance(u), 2);
+  assert.equal(await balance(u), 0);
 });
 
 test('router: one retry after a rejected call, then release', async () => {
@@ -284,7 +228,7 @@ test('router: one retry after a rejected call, then release', async () => {
   const broken = async () => { calls++; throw Object.assign(new Error('rejected'), {billed: false}); };
   const r = await ask(u, request(), deps(broken));
   assert.deepEqual([r.status, r.body.error, calls], [502, 'provider_error', 2]);
-  assert.equal(await balance(u), 3);
+  assert.equal(await balance(u), 0);
   assert.equal(committed(), 0);
 });
 
@@ -296,7 +240,7 @@ test('router: timeouts are aborted, counted as spent and not charged as credits'
     const r = await ask(u, request(), deps(hang));
     assert.deepEqual([r.status, r.body.error], [504, 'provider_timeout']);
   } finally { sql("update ai.actions set timeout_ms = 15000 where id = 'identify'"); }
-  assert.equal(await balance(u), 3);
+  assert.equal(await balance(u), 0);
   assert.equal(committed(), 2183);
 });
 
@@ -306,5 +250,5 @@ test('router: a repeated request with the same key returns the stored answer', a
   await ask(u, body);
   const again = await ask(u, body);
   assert.equal(again.status, 200);
-  assert.equal(await balance(u), 2);
+  assert.equal(await balance(u), 0);
 });

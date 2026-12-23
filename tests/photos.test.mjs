@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile, readdir} from 'node:fs/promises';
 import {crc32, zip} from '../public/assets/zip.mjs';
 globalThis.localStorage ??= {getItem: () => null, setItem() {}, removeItem() {}};
 const {fit, pause, presetFor, PRESETS} = await import('../public/assets/photos.mjs');
@@ -21,9 +21,10 @@ test('the ZIP file is valid', async () => {
   const z = new DataView(await zip([{name: 'α.txt', bytes: new Uint8Array([1, 2, 3])}]).arrayBuffer());
   assert.equal(z.getUint32(0, true), 0x04034b50); assert.equal(z.getUint16(z.byteLength - 12, true), 1);
 });
-test('the shown plan space equals the space that the server enforces', async () => {
-  const sql = await readFile(new URL('../supabase/migrations/20261227000010_media_storage.sql', import.meta.url), 'utf8'), home = await readFile(new URL('../scripts/home.py', import.meta.url), 'utf8');
-  for (const [key, name, words, bytes] of [['starter', 'Starter', '100 MB', 100000000], ['collector', 'Collector', '500 MB', 500000000], ['intelligence', 'Intelligence', '2 GB', 2000000000], ['dealer', 'Dealer', '5 GB', 5000000000]]) {
-    assert.match(sql, new RegExp(`'${key}', ${bytes}\\b`)); assert.ok(home.includes(`'${name}':'${words}'`));
+test('no paid plan, credit or trial is left in the public pages and scripts', async () => {
+  const dir = new URL('../public/', import.meta.url);
+  for (const name of await readdir(dir, {recursive: true})) if (/\.(html|js|mjs)$/.test(name)) {
+    const text = await readFile(new URL(name, dir), 'utf8');
+    assert.doesNotMatch(text, /€\s?(2[.,]99|4[.,]99|8[.,]99|19[.,]99)|Profit First|Starter|\d+ credits|media_order|start_discovery_pass|admin_set_test_plan|admin_grant_credits/, name);
   }
 });
