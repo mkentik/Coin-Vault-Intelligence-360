@@ -15,7 +15,7 @@
 - [x] Edge Function `ai` στο coinvault-staging
 - [x] Νέο build του https://coinvault-staging.mkentik.workers.dev
 - [x] Ίδια δεδομένα αμέσως μετά τη migration
-- [ ] Ίδια δεδομένα και μετά τα τεστ μέσω internet
+- [x] Ίδια δεδομένα και μετά τα τεστ μέσω internet
 
 ## Χειροκίνητοι έλεγχοι στο iPad (μετά το staging)
 
