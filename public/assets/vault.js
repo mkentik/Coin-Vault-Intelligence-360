@@ -1,4 +1,5 @@
 import {MAX_ITEMS, item, decode, encode, totals, profit} from './model.mjs';
+import {mountImporter} from './import-ui.mjs';
 import {category, fieldsFor} from './categories.mjs';
 import {metalValue, caratValue, comparables, gain} from './valuation.mjs';
 import {L, put} from './i18n.mjs';
@@ -190,3 +191,16 @@ window.addEventListener('cv:lang', () => { render(); calc(); update(); });
 for (const id of ['sale', 'buy', 'fee', 'other']) $(id).addEventListener('input', calc);
 window.addEventListener('photos:changed', loadFirsts);
 showFields(); render(); calc(); loadFirsts();
+const canImportCSV=()=>available && !(configured && (session() || meta().userId));
+mountImporter($('csv-import'),{
+ getRows:()=>rows,
+ readSnapshot:()=>localStorage.getItem(key),
+ canImport:canImportCSV,
+ append:items=>{
+  if(!canImportCSV())throw Error('Local-only import is unavailable.');
+  // Re-read the stored vault before appending, and validate the full proposed backup.
+  const current=localStorage.getItem(key), prior=current?decode(current):[];
+  if(encode(prior)!==encode(rows))throw Error('Collection changed. Preview again.');
+  save(decode(encode([...prior,...items])));
+ }
+});

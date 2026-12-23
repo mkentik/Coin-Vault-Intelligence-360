@@ -2,6 +2,9 @@
 
 Brand: CollectVista 360; tagline: Your World of Collectibles. Keep existing technical identifiers, URLs, storage keys, backup formats and account data for backwards compatibility. Do not claim trademark registration.
 
+## Current approved direction (2026-12-23): Community Free Edition
+This section overrides the older commercial/native roadmap below. Browser and PWA only for the initial release. No subscriptions, sales commissions, paid listing boosts, platform-funded live AI, paid storage or store publication. Keep the historical plans and ledgers as internal compatibility records, not benefits to advertise. Marketplace, sign-up, actual provider AI and donations remain disabled until their own security, cost and legal gates pass. User-funded AI is optional and cannot be billed via the platform's API keys. Preserve all earlier features and review the next development gates in `docs/COMMUNITY-FREE-ROADMAP.md`. The initial patch only updates public copy and adds a local CSV importer; it does not migrate entitlements, publish or enable any service.
+
 ## Mission
 Build an original Greek-first, multilingual-ready collector platform: public website, knowledge, editorial content, the Captain Collector community, local/cloud vault, evidence-based valuation, verified marketplace and paid AI tools. Browser/PWA first; Android second; Apple/iOS native last. Preserve the existing repository. The approved price direction is €2.99 / €4.99 / €8.99 / €19.99 monthly. The proposed annual prices and entitlement limits are in docs/V6-SCOPE-AND-GATES.md; not contractual until verified and approved.
 
