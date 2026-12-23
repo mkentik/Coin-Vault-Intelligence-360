@@ -4,7 +4,7 @@ import {decode, encode} from './model.mjs';
 import {diff, merge} from './sync.mjs';
 
 export const configured = !!(SUPABASE_URL && SUPABASE_KEY);
-export const POLICY = '2026-12-alpha';
+export const POLICY = '2026-12-valuation';
 export const VAULT = 'coinvault-alpha-v1';
 export const AUTH = 'coinvault-auth-v1';
 export const META = 'coinvault-sync-v1';
@@ -191,6 +191,13 @@ export const MESSAGES = {
   trial_rate_limited: ['Δόθηκαν πολλά Discovery Pass σήμερα. Δοκίμασε αύριο.', 'Too many Discovery Passes were given today. Try tomorrow.'],
   trial_budget_unavailable: ['Δεν υπάρχει τώρα διαθέσιμο ποσό για δοκιμές. Δοκίμασε αργότερα.', 'There is no trial budget right now. Try later.'],
   email_not_confirmed: ['Επιβεβαίωσε πρώτα το email σου.', 'Confirm your email first.'],
+  invalid_comparable: ['Κάποιο στοιχείο της τιμής δεν είναι έγκυρο. Έλεγξε ποσό, ημερομηνίες, ισοτιμία και σύνδεσμο.', 'Some detail of the price is not valid. Check the amount, dates, exchange rate and link.'],
+  unknown_item: ['Το αντικείμενο δεν υπάρχει στο cloud. Κάνε συγχρονισμό.', 'The item is not in the cloud. Sync first.'],
+  unknown_comparable: ['Η τιμή δεν υπάρχει πια.', 'The price no longer exists.'],
+  comparable_limit: ['Έφτασες το όριο: 60 τιμές ανά αντικείμενο και 2000 συνολικά.', 'You reached the limit: 60 prices per item and 2000 in total.'],
+  valuation_limit: ['Έφτασες το όριο: 30 αποθηκευμένες αποτιμήσεις ανά αντικείμενο και 1000 συνολικά.', 'You reached the limit: 30 saved valuations per item and 1000 in total.'],
+  insufficient_evidence: ['Δεν υπάρχουν αρκετές πωλήσεις για αποτίμηση.', 'There are not enough sales for a valuation.'],
+  invalid_source: ['Κάποιο στοιχείο της πηγής λείπει ή δεν είναι έγκυρο. Για να επιτρέψεις τη χρήση, συμπλήρωσε κάτοχο δικαιωμάτων και επιτρεπτή χρήση.', 'Some detail of the source is missing or not valid. To allow the use, fill in the rights holder and the permitted use.'],
   invalid_setting: ['Μη έγκυρη τιμή.', 'Invalid value.'],
   interrupted: ['Ο συγχρονισμός διακόπηκε. Δοκίμασε ξανά.', 'The sync was interrupted. Try again.'],
 };

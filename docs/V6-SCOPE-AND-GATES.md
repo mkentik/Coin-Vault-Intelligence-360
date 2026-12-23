@@ -29,7 +29,7 @@ Use the earlier V3 development pack as reference, not as permission to overwrite
 | Offers/messages | planned | abuse prevention, privacy |
 | Trust Passport | planned | identity vs proof-of-possession vs expert authentication |
 | Subscription/credits | proposal only | ledger and payment tests |
-| Profit Protection Engine | built with simulated providers, not yet accepted; external spend disabled (docs/PHASE3-REPORT.md) | staging QA, owner acceptance, provider terms |
+| Profit Protection Engine | accepted on staging with simulated providers, not on production; external spend disabled (docs/PHASE3-REPORT.md) | provider terms, real budget approval |
 | Admin & moderation | planned | separate role enforcement, audit |
 | Referrals/regional pricing | planned | fraud, cost and legal |
 | Native app distribution | planned | Android then iOS |
