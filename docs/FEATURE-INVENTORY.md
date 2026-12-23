@@ -59,16 +59,16 @@
 | M01-06 | Collection Manager | photo attachment | 1 | Όχι |  |
 | M01-07 | Collection Manager | collection tags | 1 | Όχι |  |
 | M01-08 | Collection Manager | offline draft | 1 | Υπάρχει | Αλλαγές χωρίς δίκτυο, συγχρονισμός αργότερα |
-| M02-01 | CoinValue AI Pro / TrueValue 360 | evidence entry | 2 | Όχι |  |
-| M02-02 | CoinValue AI Pro / TrueValue 360 | sold vs asking separation | 2 | Μόνο δομή βάσης | valuation.comparables.kind |
-| M02-03 | CoinValue AI Pro / TrueValue 360 | grade matching | 2 | Όχι |  |
-| M02-04 | CoinValue AI Pro / TrueValue 360 | hammer/total normalization | 2 | Όχι |  |
-| M02-05 | CoinValue AI Pro / TrueValue 360 | range calculation | 2 | Όχι |  |
-| M02-06 | CoinValue AI Pro / TrueValue 360 | confidence tier | 2 | Όχι |  |
+| M02-01 | CoinValue AI Pro / TrueValue 360 | evidence entry | 2 | Υπάρχει στο staging | Τιμές με πηγή, ημερομηνία, κατάσταση |
+| M02-02 | CoinValue AI Pro / TrueValue 360 | sold vs asking separation | 2 | Υπάρχει στο staging | Χωριστά σύνολα |
+| M02-03 | CoinValue AI Pro / TrueValue 360 | grade matching | 2 | Υπάρχει στο staging | Το μέλος δηλώνει ίδια, καλύτερη ή χειρότερη |
+| M02-04 | CoinValue AI Pro / TrueValue 360 | hammer/total normalization | 2 | Υπάρχει στο staging | Προμήθεια αγοραστή και ισοτιμία |
+| M02-05 | CoinValue AI Pro / TrueValue 360 | range calculation | 2 | Υπάρχει στο staging | Από 3 πωλήσεις και πάνω |
+| M02-06 | CoinValue AI Pro / TrueValue 360 | confidence tier | 2 | Υπάρχει στο staging | Χαμηλή, μέτρια, υψηλή |
 | M02-07 | CoinValue AI Pro / TrueValue 360 | seven value types | 2 | Όχι |  |
-| M02-08 | CoinValue AI Pro / TrueValue 360 | source lineage | 2 | Μόνο δομή βάσης | valuation.sources |
-| M02-09 | CoinValue AI Pro / TrueValue 360 | staleness warning | 2 | Όχι |  |
-| M02-10 | CoinValue AI Pro / TrueValue 360 | valuation revision | 2 | Όχι |  |
+| M02-08 | CoinValue AI Pro / TrueValue 360 | source lineage | 2 | Υπάρχει στο staging | Πηγή και σύνδεσμος ανά τιμή. Μητρώο πηγών |
+| M02-09 | CoinValue AI Pro / TrueValue 360 | staleness warning | 2 | Υπάρχει στο staging | 12 μήνες |
+| M02-10 | CoinValue AI Pro / TrueValue 360 | valuation revision | 2 | Υπάρχει στο staging | Με τις τιμές κάθε αποτίμησης |
 | M03-01 | CoinLiquidity Index | sale frequency | 4 | Όχι |  |
 | M03-02 | CoinLiquidity Index | time-to-sale inputs | 4 | Όχι |  |
 | M03-03 | CoinLiquidity Index | unsold outcome capture | 4 | Όχι |  |

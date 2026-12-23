@@ -3,6 +3,7 @@ import {el, span, button, card, field} from './ui.mjs';
 import {L, put, translate} from './i18n.mjs';
 import {aiSections} from './admin-ai.js';
 import {sourcesSection} from './admin-sources.js';
+import {marketSection} from './admin-market.js';
 
 const root = document.getElementById('admin');
 const status = document.getElementById('admin-status');
@@ -42,12 +43,13 @@ async function render() {
       label, el('button', {type: 'submit'}, span(['Επιβεβαίωση', 'Confirm'])))));
   }
   try {
-    const [users, log, settings, ai, sources] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings(), rpc('admin_ai_dashboard'), rpc('admin_sources')]);
+    const [users, log, settings, ai, sources, market] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings(), rpc('admin_ai_dashboard'), rpc('admin_sources'), rpc('admin_market')]);
     const emails = new Map(users.map(u => [u.id, u.email]));
     root.replaceChildren(
       put(el('p', {className: settings.disable_signup ? 'note' : 'note danger'}), settings.disable_signup
         ? ['Η δημόσια εγγραφή είναι κλειστή.', 'Public sign-up is closed.'] : ['ΠΡΟΣΟΧΗ: η δημόσια εγγραφή είναι ανοιχτή. Κλείσε την στο Supabase.', 'WARNING: public sign-up is open. Close it in Supabase.']),
-      span(['Εμφανίζονται μόνο αριθμοί. Τα περιεχόμενα των συλλογών δεν είναι ορατά στον διαχειριστή της εφαρμογής.', 'Only counts are shown. The application administrator cannot see the contents of collections.'], 'p'),
+      span(['Από τα μέλη εμφανίζονται μόνο αριθμοί, οι δοκιμαστικές αγγελίες και οι αναφορές. Τα περιεχόμενα των συλλογών δεν είναι ορατά στον διαχειριστή της εφαρμογής.', 'About members, only counts, test listings and reports are shown. The application administrator cannot see the contents of collections.'], 'p'),
+      marketSection(market, {run, say, render}),
       ...aiSections(ai, {run, say, render}),
       sourcesSection(sources, {run, say, render}),
       el('div', {className: 'grid'}, ...users.map(row)),
