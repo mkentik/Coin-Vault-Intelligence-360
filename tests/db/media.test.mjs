@@ -61,7 +61,7 @@ test('a photograph is stored privately, without location data, and its real size
   assert.match(r.headers.get('cache-control'), /no-store/); assert.equal(r.headers.get('x-content-type-options'), 'nosniff'); assert.equal(r.headers.get('content-type'), 'image/jpeg');
   const s = await storage(u);
   assert.equal(s.used, files.split(',').reduce((t, x) => t + Number(x.split(':')[1]), 0));
-  assert.deepEqual([s.plan, s.included, s.photos], ['community', 25000000, 1]); assert.equal(s.categories[0].category, 'Νομίσματα');
+  assert.deepEqual([s.plan, s.included, s.photos], ['community', 12500000, 1]); assert.equal(s.categories[0].category, 'Νομίσματα');
 });
 
 test('another member, a visitor and the administrator cannot open or see a private photograph', async () => {
@@ -109,7 +109,7 @@ test('parallel uploads at the edge of the allowance: only what fits is stored', 
   fill(u, size * 2 + one);
   const rs = await Promise.all(Array.from({length: 6}, () => send(u, {pad: 20000})));
   assert.equal(rs.filter(r => r.ok).length, 2); assert.ok(rs.filter(r => !r.ok).every(r => r.data.message === 'storage_full'));
-  assert.ok((await storage(u)).used <= 25e6);
+  assert.ok((await storage(u)).used <= 12.5e6);
 });
 
 test('the platform cap, the daily and monthly limits, the shared space and the spending ceiling each stop an upload', async () => {

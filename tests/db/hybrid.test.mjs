@@ -105,7 +105,7 @@ test('every bucket, unfinished uploads, files waiting to be erased and other pro
 
 test('space for the thumbnails of 1,000 members is kept free from larger copies', async () => {
   const a = await member(), b = await member();
-  assert.equal(must(await rpc(a, 'community_space')).available_full, 25e6);
+  assert.equal(must(await rpc(a, 'community_space')).available_full, 12.5e6);
   // 300 MB are shared. They are used up here while the platform holds only 300 MB in total.
   occupy(b, 300e6 - 1000); const s = must(await rpc(a, 'community_space')); assert.deepEqual([s.available_full, s.level], [1000, 'open']);
   assert.equal((await reserve(a, {thumb: 100, hd: 1001})).reason, 'full_closed'); assert.ok((await reserve(a, {thumb: 100, hd: 1000})).ok);

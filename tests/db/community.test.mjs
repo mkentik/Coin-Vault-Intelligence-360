@@ -41,7 +41,7 @@ test('every account has the same free space, also an old test plan, an ended tri
   sql(`insert into public.discovery_passes (user_id, started_at, expires_at) values ('${trial.id}', now() - interval '9 days', now() - interval '2 days');
        insert into media.package_orders (user_id, package_id, period, price_cents, ends_at) values ('${old.id}', 'plus25', 'year', 0, now() + interval '1 year')`);
   for (const u of [old, none, trial]) {
-    const s = must(await rpc(u, 'media_storage')); assert.deepEqual([s.plan, s.included, s.extra], ['community', 25e6, 0]);
+    const s = must(await rpc(u, 'media_storage')); assert.deepEqual([s.plan, s.included, s.extra], ['community', 12.5e6, 0]);
     must(await send(u));
   }
 });
