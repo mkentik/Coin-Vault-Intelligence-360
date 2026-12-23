@@ -37,6 +37,7 @@ begin
       'messages_sent', coalesce((select jsonb_agg(jsonb_build_object('at', m.created_at, 'body', m.body) order by m.id) from market.messages m where m.sender_id = v), '[]'::jsonb),
       'reports_made', coalesce((select jsonb_agg(jsonb_build_object('at', r.created_at, 'code', r.code, 'reason', r.reason) order by r.created_at) from market.reports r where r.reporter_id = v), '[]'::jsonb)));
 end $$;
+grant execute on function public.export_my_data() to service_role; -- as it was before
 drop trigger media_follow on public.vault_items;
 drop trigger media_follow on market.listings;
 drop function public.media_begin();
