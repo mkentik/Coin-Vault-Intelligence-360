@@ -19,7 +19,11 @@
 .scroll{overflow-x:auto}
 .scroll table{border-collapse:collapse;width:100%}
 .scroll th,.scroll td{text-align:left;padding:.35rem .6rem .35rem 0;border-bottom:1px solid #8884;vertical-align:top}
-#ai-status:empty,#valuation-status:empty{display:none}
+#ai-status:empty,#valuation-status:empty,#market-status:empty{display:none}
 /* The class sets display, so hidden form rows need this. */
 #valuation [hidden]{display:none}
-#prices .grid{width:100%}
+#prices .grid,#market .grid,#admin-market .grid{width:100%}
+#market .card,#admin-market .card,#market details,#market form,#admin-market form{min-width:0;max-width:100%}
+.plain{white-space:pre-wrap;overflow-wrap:anywhere}
+.talk{list-style:none;padding:0;width:100%}.talk li{border-top:1px solid var(--line);padding:.5rem 0}
+#admin-status,#market-status{position:sticky;top:.5rem;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.15)}
