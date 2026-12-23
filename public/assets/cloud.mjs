@@ -1,7 +1,7 @@
 // Small Supabase client (Auth + RPC) and the sync run. No third-party code.
 import {SUPABASE_URL, SUPABASE_KEY} from './config.mjs';
 import {decode, encode} from './model.mjs';
-import {diff, merge} from './sync.mjs';
+import {diff, merge, known, rebuild} from './sync.mjs';
 
 export const configured = !!(SUPABASE_URL && SUPABASE_KEY);
 export const POLICY = '2026-12-valuation';
@@ -37,6 +37,7 @@ async function request(path, {method = 'GET', body, token} = {}) {
     if (session()?.access_token === token) localStorage.removeItem(AUTH);
     throw new CloudError('not_signed_in', 401);
   }
+  if (data?.error_code === 'unknown') delete data.error_code; // the limits of our own sign-up check arrive only in msg
   if (!r.ok) throw new CloudError(data?.message || data?.error_code || data?.msg || data?.error || String(r.status), r.status);
   return data;
 }
@@ -69,8 +70,17 @@ export async function token() {
 }
 
 export const needsMfa = (s = session()) => !!s && s.user.factors.length > 0 && s.aal !== 'aal2';
-export async function signIn(email, password) {
-  return keep(await request('/auth/v1/token?grant_type=password', {method: 'POST', body: {email, password}}), {});
+// The answer of the anti-robot check, when the site uses one. The server verifies it.
+const proof = captcha => captcha ? {gotrue_meta_security: {captcha_token: captcha}} : {};
+export async function signIn(email, password, captcha) {
+  return keep(await request('/auth/v1/token?grant_type=password', {method: 'POST', body: {email, password, ...proof(captcha)}}), {});
+}
+// Never says whether the email already has an account, and never signs in: the email must be confirmed first.
+export async function signUp(email, password, termsVersion, backTo, captcha) {
+  try {
+    await request('/auth/v1/signup?redirect_to=' + encodeURIComponent(backTo),
+      {method: 'POST', body: {email, password, data: {terms_version: termsVersion}, ...proof(captcha)}});
+  } catch (e) { if (!['user_already_exists', 'email_exists', 'User already registered'].includes(e.code)) throw e; }
 }
 export async function refreshUser() {
   const t = await token(), user = await request('/auth/v1/user', {token: t}), s = session();
@@ -102,8 +112,8 @@ export async function updateProfile(id, patch) {
 }
 
 // ---------- forgotten password ----------
-export const requestPasswordReset = (email, backTo) =>
-  request('/auth/v1/recover?redirect_to=' + encodeURIComponent(backTo), {method: 'POST', body: {email}});
+export const requestPasswordReset = (email, backTo, captcha) =>
+  request('/auth/v1/recover?redirect_to=' + encodeURIComponent(backTo), {method: 'POST', body: {email, ...proof(captcha)}});
 
 // The email link returns here with a short-lived token. It stays in memory and never becomes a sign-in.
 export async function recovery(accessToken) {
@@ -143,9 +153,9 @@ export function sync({allowDeletes = false} = {}) {
     const deletions = changes.filter(c => c.deleted).length;
     if (deletions > 5 && !allowDeletes) return {state: 'confirm-deletes', deletions};
     try {
-      const reply = await rpc('sync_vault', {p_changes: changes});
+      const reply = await rpc('sync_vault_changes', {p_changes: changes, p_known: known(base)});
       if (session()?.user.id !== s.user.id || (raw !== null && localRaw() === null)) return {state: 'interrupted'};
-      const merged = merge({sent, current: localItems(), base, items: reply.items, conflicts: reply.conflicts});
+      const merged = merge({sent, current: localItems(), base, items: rebuild(base, reply), conflicts: reply.conflicts});
       writeLocal(merged.items);
       saveMeta({...m, base: merged.base, conflicts: merged.conflicts, lastSync: new Date().toISOString()});
       return {state: 'ok', conflicts: merged.conflicts.length};
@@ -190,6 +200,10 @@ export const MESSAGES = {
   engine_unavailable: ['Ο έλεγχος κόστους δεν απαντά. Δεν έγινε κανένα αίτημα.', 'Cost control is not answering. No request was made.'],
   trial_rate_limited: ['Δόθηκαν πολλά Discovery Pass σήμερα. Δοκίμασε αύριο.', 'Too many Discovery Passes were given today. Try tomorrow.'],
   trial_budget_unavailable: ['Δεν υπάρχει τώρα διαθέσιμο ποσό για δοκιμές. Δοκίμασε αργότερα.', 'There is no trial budget right now. Try later.'],
+  signup_disabled: ['Η εγγραφή είναι κλειστή.', 'Sign-up is closed.'],
+  'Signups not allowed for this instance': ['Η εγγραφή είναι κλειστή.', 'Sign-up is closed.'],
+  captcha_failed: ['Ο έλεγχος για αυτόματα προγράμματα δεν ολοκληρώθηκε. Δοκίμασε ξανά.', 'The check for automated programs was not completed. Try again.'],
+  captcha_blocked: ['Ο έλεγχος για αυτόματα προγράμματα δεν φορτώθηκε. Έλεγξε τη σύνδεση ή το πρόγραμμα αποκλεισμού περιεχομένου.', 'The check for automated programs did not load. Check your connection or content blocker.'],
   email_not_confirmed: ['Επιβεβαίωσε πρώτα το email σου.', 'Confirm your email first.'],
   invalid_comparable: ['Κάποιο στοιχείο της τιμής δεν είναι έγκυρο. Έλεγξε ποσό, ημερομηνίες, ισοτιμία και σύνδεσμο.', 'Some detail of the price is not valid. Check the amount, dates, exchange rate and link.'],
   unknown_item: ['Το αντικείμενο δεν υπάρχει στο cloud. Κάνε συγχρονισμό.', 'The item is not in the cloud. Sync first.'],

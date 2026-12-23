@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {diff, merge, resolve, toRow, fromRow} from '../public/assets/sync.mjs';
+import {diff, merge, resolve, toRow, fromRow, known, rebuild} from '../public/assets/sync.mjs';
 import {item} from '../public/assets/model.mjs';
 
 const it = (id, name = 'n' + id) => ({id, name, category: 'Νομίσματα', cost: 1.15, value: 2, notes: ''});
@@ -91,4 +91,24 @@ test('a server without the details column does not erase the details on the devi
   const {details, ...row} = toRow(bar);
   const merged = merge({sent: [bar], current: [bar], base: {}, items: [{...row, version: 1, deleted: false}], conflicts: []});
   assert.deepEqual(merged.items, [bar]);
+});
+
+test('the device tells the server which version of each item it holds', () => {
+  assert.deepEqual(known({a: row(it('a'), 1), b: row(it('b'), 4)}), {a: 1, b: 4});
+  assert.deepEqual(known({}), {});
+});
+
+test('a reply with only the changes gives the same result as a full reply', () => {
+  const base = {a: row(it('a'), 1), b: row(it('b'), 2), c: row(it('c'), 3), d: row(it('d'), 1)};
+  const local = [it('a'), it('b', 'edited here'), it('c'), it('d')];
+  const full = [row(it('a'), 1), row(it('b', 'edited here'), 3), gone('c', 4), row(it('e'), 1)]; // d was wiped, e is new
+  const delta = {items: full.slice(1), gone: ['d']};
+  const args = {sent: local, current: local, base, conflicts: []};
+  assert.deepEqual(merge({...args, items: rebuild(base, delta)}), merge({...args, items: full}));
+});
+
+test('an empty reply keeps every item and nothing is sent again', () => {
+  const base = {a: row(it('a'), 1), b: row(it('b'), 2)}, local = [it('a'), it('b')];
+  const r = merge({sent: local, current: local, base, items: rebuild(base, {items: [], gone: []}), conflicts: []});
+  assert.deepEqual(r.items.map(toRow), local.map(toRow)); assert.deepEqual(r.base, base); assert.deepEqual(diff(r.items, r.base), []);
 });

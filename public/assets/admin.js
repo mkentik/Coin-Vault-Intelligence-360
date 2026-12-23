@@ -4,6 +4,7 @@ import {L, put, translate} from './i18n.mjs';
 import {aiSections} from './admin-ai.js';
 import {sourcesSection} from './admin-sources.js';
 import {marketSection} from './admin-market.js';
+import {FEATURES} from './config.mjs';
 
 const root = document.getElementById('admin');
 const status = document.getElementById('admin-status');
@@ -43,14 +44,14 @@ async function render() {
       label, el('button', {type: 'submit'}, span(['Επιβεβαίωση', 'Confirm'])))));
   }
   try {
-    const [users, log, settings, ai, sources, market] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings(), rpc('admin_ai_dashboard'), rpc('admin_sources'), rpc('admin_market')]);
+    const [users, log, settings, ai, sources, market] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings(), FEATURES.ai ? rpc('admin_ai_dashboard') : null, rpc('admin_sources'), FEATURES.market ? rpc('admin_market') : null]);
     const emails = new Map(users.map(u => [u.id, u.email]));
     root.replaceChildren(
       put(el('p', {className: settings.disable_signup ? 'note' : 'note danger'}), settings.disable_signup
         ? ['Η δημόσια εγγραφή είναι κλειστή.', 'Public sign-up is closed.'] : ['ΠΡΟΣΟΧΗ: η δημόσια εγγραφή είναι ανοιχτή. Κλείσε την στο Supabase.', 'WARNING: public sign-up is open. Close it in Supabase.']),
       span(['Από τα μέλη εμφανίζονται μόνο αριθμοί, οι δοκιμαστικές αγγελίες και οι αναφορές. Τα περιεχόμενα των συλλογών δεν είναι ορατά στον διαχειριστή της εφαρμογής.', 'About members, only counts, test listings and reports are shown. The application administrator cannot see the contents of collections.'], 'p'),
-      marketSection(market, {run, say, render}),
-      ...aiSections(ai, {run, say, render}),
+      ...(FEATURES.market ? [marketSection(market, {run, say, render})] : []),
+      ...(FEATURES.ai ? aiSections(ai, {run, say, render}) : []),
       sourcesSection(sources, {run, say, render}),
       el('div', {className: 'grid'}, ...users.map(row)),
       card(['Ιστορικό ενεργειών', 'Action log'], el('ul', {}, ...log.map(l => span(when(l.at).map(at => `${at} · ${l.action} · ${emails.get(l.target_id) ?? l.target_id ?? '-'}`), 'li')))));

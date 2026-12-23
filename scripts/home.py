@@ -17,10 +17,10 @@ def row(el,en,desc,desc_en,available):
     tag=t('Διαθέσιμο','Available',attrs=' class="tag now"') if available else t('Σύντομα','Soon',attrs=' class="tag"')
     return '<li>'+t(el,en,'h3')+t(desc,desc_en,'p')+tag+'</li>'
 
-def body(cloud,plans,categories,book_url,link,grid,journal,socials):
+def body(cloud,signup_open,plans,categories,book_url,link,grid,journal,socials):
     items=[c for c in categories if c.get('image')]
     soon=t('Σύντομα','Soon',attrs=' class="tag"')
-    signup=('<a class="btn" href="/account/">'+t('Δωρεάν εγγραφή','Free sign-up')+'</a>' if cloud else
+    signup=('<a class="btn" href="/account/">'+(t('Δωρεάν εγγραφή','Free sign-up') if signup_open else t('Σύνδεση μελών','Member sign-in'))+'</a>' if cloud else
             t('Δωρεάν εγγραφή (σύντομα)','Free sign-up (soon)','button',' type="button" class="btn" id="signup"')+
             t('Η δωρεάν εγγραφή δεν έχει ανοίξει ακόμα. Μέχρι τότε κρατάς τη συλλογή στη συσκευή σου.',
               'Free sign-up is not open yet. Until then your collection stays on your device.','p',' class="note" role="status" id="soon" hidden'))
