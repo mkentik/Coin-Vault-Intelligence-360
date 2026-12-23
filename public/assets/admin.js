@@ -1,5 +1,5 @@
 import {configured, session, needsMfa, rpc, verifyTotp, authSettings, message} from './cloud.mjs';
-import {el, span, button, card, field} from './ui.mjs';
+import {el, span, button, card, field, announce} from './ui.mjs';
 import {L, put, translate} from './i18n.mjs';
 import {aiSections} from './admin-ai.js';
 import {sourcesSection} from './admin-sources.js';
@@ -7,7 +7,7 @@ import {marketSection} from './admin-market.js';
 
 const root = document.getElementById('admin');
 const status = document.getElementById('admin-status');
-const say = t => { put(status, t); };
+const say = t => announce(status, t, put);
 const when = d => [new Date(d).toLocaleString('el-GR'), new Date(d).toLocaleString('en-GB')];
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(message(e.code ?? e.message)); if (e.code === 'not_signed_in' && !session()) await render(); } };
 const PLANS = ['', 'starter', 'collector', 'intelligence', 'dealer'];

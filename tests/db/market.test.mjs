@@ -102,11 +102,98 @@ test('a refused or removed listing gives its reason to the seller', async () => 
   fails(await rpc(seller, 'market_save_listing', {p: ad({id})}), 'unknown_listing');
 });
 
-test('antiquities are refused by year and suspicious ones are flagged for the administrator', async () => {
+const PDF = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(300, 65)]).toString('base64');
+const permit = (u, id, file = PDF) => rpc(u, 'market_send_permit', {p_listing: id, p_file: file});
+const old = o => ({made_year: -300, origin: 'greece', ...o});
+const open = async id => rpc(await admin(), 'admin_market_permit', {p_listing: id});
+const files = () => sql('select count(*) from market.documents');
+
+test('an antiquity needs an origin, and the year decides even when the seller does not say so', async () => {
   const seller = await member('Α');
-  for (const made_year of [1830, 400, -300]) fails(await list(seller, {made_year}), 'prohibited_item');
-  fails(await list(seller, {declared: false}), 'declaration_required');
-  assert.throws(() => sql(`insert into market.listings (seller_id, title, asking_cents, category, made_year, declared_at) values ('${seller.id}', 'x', 1, 'Άλλα', 1500, now())`), /check constraint/);
+  for (const o of [{made_year: 1830}, {made_year: -300}, {cultural: true}, old({origin: 'x'}), old({origin: 'foreign'}), old({origin: 'foreign', origin_country: ' '})])
+    fails(await list(seller, o), 'origin_required');
+  fails(await list(seller, old({declared: false})), 'declaration_required');
+  must(await list(seller, old({cultural: false})));
+  const l = (await home(seller)).mine[0];
+  assert.deepEqual([l.cultural, l.origin, l.permit, l.status], [true, 'greece', 'requested', 'review']);
+  must(await list(seller, {made_year: 1831, origin: 'greece'}));
+  assert.deepEqual([(await home(seller)).mine[0].cultural, (await home(seller)).mine[0].permit], [false, 'none']);
+});
+
+test('Greek or unknown origin is published only after the administrator sees a permit', async () => {
+  const [seller, buyer] = [await member('Α'), await member('Β')];
+  for (const origin of ['greece', 'unknown']) {
+    const id = must(await list(seller, old({origin})));
+    fails(await decide(id), 'check_flags');
+    fails(await decide(id, {p_checked: true}), 'permit_missing');
+    fails(await open(id), 'permit_missing');
+    must(await permit(seller, id));
+    fails(await decide(id, {p_checked: true, p_version: 1}), 'listing_changed');
+    const d = must(await open(id));
+    assert.deepEqual([d.mime, d.content], ['application/pdf', PDF]);
+    assert.equal((await home(buyer)).listings.length, 0);
+    must(await decide(id, {p_checked: true}));
+    const l = (await home(buyer)).listings[0];
+    assert.deepEqual([l.cultural, l.origin, l.permit], [true, origin, 'verified']);
+    assert.equal(files(), '0'); // the file is erased at the decision
+    must(await rpc(seller, 'market_withdraw', {p_listing: id}));
+  }
+  assert.throws(() => sql(`insert into market.listings (seller_id, title, asking_cents, is_cultural, origin, status) values ('${seller.id}', 'x', 1, true, 'greece', 'published')`), /cultural_permit/);
+  assert.throws(() => sql(`insert into market.listings (seller_id, title, asking_cents, made_year) values ('${seller.id}', 'x', 1, 1500)`), /old_items_are_cultural/);
+  assert.equal(sql("select count(*) > 0 from audit.log where action = 'market_view_permit'"), 't');
+});
+
+test('foreign origin needs review, and a document only when the administrator asks', async () => {
+  const seller = await member('Α');
+  const id = must(await list(seller, old({origin: 'foreign', origin_country: 'Ιταλία'})));
+  fails(await permit(seller, id), 'permit_not_asked');
+  fails(await decide(id), 'check_flags');
+  const ask = async (note, p_version) => rpc(await admin(), 'admin_market_ask_permit', {p_listing: id, p_version, p_note: note});
+  fails(await ask(' ', 1), 'note_required');
+  fails(await ask('Στείλε άδεια εισαγωγής', 9), 'listing_changed');
+  must(await ask('Στείλε άδεια εισαγωγής', 1));
+  const l = (await home(seller)).mine[0];
+  assert.deepEqual([l.permit, l.note], ['requested', 'Στείλε άδεια εισαγωγής']);
+  fails(await decide(id, {p_checked: true}), 'permit_missing');
+  must(await permit(seller, id));
+  must(await decide(id, {p_checked: true}));
+  const other = must(await list(seller, old({origin: 'foreign', origin_country: 'Ιταλία'})));
+  must(await decide(other, {p_checked: true}));
+});
+
+test('permit files: only the seller sends, only the administrator opens, wrong files are refused', async () => {
+  const [seller, other] = [await member('Α'), await member('Β')];
+  const id = must(await list(seller, old()));
+  fails(await permit(other, id), 'permit_not_asked');
+  const raw = b => Buffer.concat([Buffer.from(b), Buffer.alloc(300)]).toString('base64');
+  for (const f of ['', null, 'όχι base64', raw('<html><script>'), raw('GIF89a'), Buffer.from('%PDF-1').toString('base64'), Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(3145728)]).toString('base64')])
+    fails(await permit(seller, id, f), 'invalid_file');
+  must(await permit(seller, id, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(3000000)]).toString('base64')));
+  must(await permit(seller, id));
+  for (const u of [seller, other]) {
+    fails(await rpc(u, 'admin_market_permit', {p_listing: id}), 'admin_requires_role_and_mfa');
+    fails(await rpc(u, 'admin_market_ask_permit', {p_listing: id, p_version: 1, p_note: 'x'}), 'admin_requires_role_and_mfa');
+    assert.equal((await rest(u, 'documents', {headers: {'Accept-Profile': 'market'}})).ok, false);
+  }
+  assert.equal((await rpc(null, 'admin_market_permit', {p_listing: id})).ok, false);
+  assert.equal(must(await rpc(seller, 'export_my_data')).market.documents[0].type, 'application/pdf');
+  assert.equal(must(await rpc(other, 'export_my_data')).market.documents.length, 0);
+});
+
+test('a permit file is erased on refusal, change, withdrawal and leaving', async () => {
+  const seller = await member('Α');
+  const fresh = async () => { const id = must(await list(seller, old())); must(await permit(seller, id)); assert.equal(files(), '1'); return id; };
+  must(await decide(await fresh(), {p_action: 'reject', p_note: 'Δεν διαβάζεται'})); assert.equal(files(), '0');
+  assert.equal((await home(seller)).mine[0].permit, 'rejected');
+  const id = await fresh();
+  must(await rpc(seller, 'market_save_listing', {p: ad(old({id}))})); assert.equal(files(), '0');
+  assert.equal((await home(seller)).mine[0].permit, 'requested');
+  must(await permit(seller, id)); must(await rpc(seller, 'market_withdraw', {p_listing: id})); assert.equal(files(), '0');
+  await fresh(); must(await rpc(seller, 'market_leave')); assert.equal(files(), '0');
+});
+
+test('suspicious listings are flagged for the administrator', async () => {
+  const seller = await member('Α');
   for (const o of [{made_year: null}, {title: 'ΑΡΧΑΊΟ νόμισμα'}, {description: 'Byzantine coin'}, {description: 'Βυζαντινός φόλλις'}, {category: 'Ορυκτά & πολύτιμοι λίθοι', description: 'απολίθωμα'}]) {
     const id = must(await list(seller, o));
     assert.ok((await queue()).find(l => l.id === id).flags.length > 0, JSON.stringify(o));
@@ -125,7 +212,7 @@ test('the database cannot hold a listing that is not a test', () => {
 test('the server refuses invalid listings', async () => {
   const u = await member('Α');
   for (const bad of [{title: ' '}, {title: 'x'.repeat(121)}, {title: null}, {description: 'x'.repeat(2001)}, {category: 'x'}, {category: null}, {asking_cents: 0}, {asking_cents: -1},
-    {asking_cents: 1.5}, {asking_cents: 1e11}, {asking_cents: null}, {condition: 'x'.repeat(121)}, {certificate: 'x'.repeat(121)}, {made_year: 'abc'}, {made_year: 3000}])
+    {asking_cents: 1.5}, {asking_cents: 1e11}, {asking_cents: null}, {condition: 'x'.repeat(121)}, {certificate: 'x'.repeat(121)}, {made_year: 'abc'}, {made_year: 3000}, {made_year: 0, origin: 'greece'}, {made_year: -10001, origin: 'greece'}])
     fails(await list(u, bad), 'invalid_listing');
   fails(await rpc(u, 'market_save_listing', {p: [1]}), 'invalid_listing');
 });

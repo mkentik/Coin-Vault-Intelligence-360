@@ -2,12 +2,12 @@
 // The server decides what a member may see and do; this page only shows it.
 import {configured, session, needsMfa, rpc, message, localItems} from './cloud.mjs';
 import {CATEGORIES, category, fieldsFor} from './categories.mjs';
-import {el, span, button, card, field} from './ui.mjs';
+import {el, span, button, card, field, announce, yearText} from './ui.mjs';
 import {L, put, translate} from './i18n.mjs';
 
 const root = document.getElementById('market');
 const status = document.getElementById('market-status');
-const say = t => { put(status, t); };
+const say = t => announce(status, t, put);
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(message(e.code ?? e.message)); } };
 const line = (greek, english) => span([greek, english], 'p');
 const both = fn => [fn('el-GR'), fn('en-IE')];
@@ -21,6 +21,9 @@ const STATUS = {draft: ['Δεν εγκρίθηκε, διόρθωσέ τη', 'Not
   sold: ['Έκλεισε με δεκτή προσφορά', 'Closed with an accepted offer'], withdrawn: ['Την απέσυρες', 'You withdrew it'], removed: ['Την αφαίρεσε ο διαχειριστής', 'Removed by the administrator']};
 const OFFER = {open: ['Ανοιχτή', 'Open'], accepted: ['Δεκτή', 'Accepted'], declined: ['Δεν έγινε δεκτή', 'Declined'], withdrawn: ['Αποσύρθηκε', 'Withdrawn'], expired: ['Έληξε', 'Expired']};
 const REPORT = [['prohibited', 'Απαγορευμένο αντικείμενο', 'Prohibited item'], ['counterfeit', 'Υποψία πλαστού', 'Suspected counterfeit'], ['fraud', 'Υποψία απάτης', 'Suspected fraud'], ['abuse', 'Προσβλητική συμπεριφορά', 'Abusive behaviour'], ['other', 'Άλλο', 'Other']];
+const ORIGIN = [['', 'Διάλεξε', 'Choose'], ['greece', 'Ελλάδα', 'Greece'], ['foreign', 'Άλλη χώρα', 'Another country'], ['unknown', 'Δεν ξέρω', 'I do not know']];
+const PERMIT = {requested: ['Ο διαχειριστής ζητά άδεια ή έγγραφο', 'The administrator asks for a permit or document'], submitted: ['Το έγγραφο στάλθηκε και περιμένει έλεγχο', 'The document was sent and waits for review'],
+  verified: ['Το έγγραφο ελέγχθηκε. Το αρχείο διαγράφηκε.', 'The document was checked. The file was deleted.'], rejected: ['Το έγγραφο δεν έγινε δεκτό. Το αρχείο διαγράφηκε.', 'The document was not accepted. The file was deleted.']};
 const label = (list, v) => { const o = list.find(x => x[0] === v); return o ? [o[1], o[2]] : [v, v]; };
 
 function choice(name, options) {
@@ -38,10 +41,39 @@ const box = (id, title, ...children) => { const n = card(title, ...children); n.
 let home, editing = null;
 
 // ---------- one listing ----------
+function warning(l) {
+  const from = l.origin === 'foreign' ? [`Προέλευση: ${l.origin_country}.`, `Origin: ${l.origin_country}.`] : l.origin === 'greece' ? ['Προέλευση: Ελλάδα.', 'Origin: Greece.'] : ['Προέλευση: άγνωστη.', 'Origin: unknown.'];
+  const seen = l.permit === 'verified' ? [' Ο διαχειριστής είδε έγγραφο του πωλητή (δοκιμαστική ένδειξη).', ' The administrator saw a document of the seller (test mark).'] : [' Δεν έχει ελεγχθεί έγγραφο.', ' No document has been checked.'];
+  return ['ΠΡΟΣΟΧΗ: αρχαίο ή πολιτιστικό αντικείμενο. ' + from[0] + seen[0] + ' Η κατοχή, η πώληση και η εξαγωγή του υπόκεινται σε νόμους. Ο έλεγχος δεν αποδεικνύει νόμιμη προέλευση ή γνησιότητα.',
+    'WARNING: antiquity or cultural object. ' + from[1] + seen[1] + ' Laws apply to its possession, sale and export. The check does not prove legal origin or authenticity.'];
+}
+// Photos are drawn again as JPEG, smaller and without location data. PDF files are sent as they are.
+async function fileText(file) {
+  let blob = file;
+  if (file.type !== 'application/pdf') {
+    let picture; try { picture = await createImageBitmap(file); } catch { throw Object.assign(new Error(), {code: 'invalid_file'}); }
+    const k = Math.min(1, 2000 / Math.max(picture.width, picture.height));
+    const canvas = el('canvas', {width: Math.round(picture.width * k), height: Math.round(picture.height * k)});
+    canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height);
+    blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
+  }
+  if (!blob || blob.size > 3145728) throw Object.assign(new Error(), {code: 'invalid_file'});
+  const bytes = new Uint8Array(await blob.arrayBuffer()); let out = '';
+  for (let i = 0; i < bytes.length; i += 32768) out += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(out);
+}
+function permitForm(l) {
+  const [fileL, file] = field(['Άδεια κατοχής ή κυριότητας (PDF ή φωτογραφία, έως 3 MB)', 'Possession or ownership permit (PDF or photo, up to 3 MB)'], {type: 'file', accept: 'application/pdf,image/jpeg,image/png', required: true});
+  return form(async () => {
+    await rpc('market_send_permit', {p_listing: l.id, p_file: await fileText(file.files[0])});
+    say(['Το έγγραφο στάλθηκε στον διαχειριστή.', 'The document was sent to the administrator.']); await draw();
+  }, [line('Δοκιμή: στείλε ένα ψεύτικο έγγραφο, όχι πραγματική άδεια με προσωπικά στοιχεία. Το αρχείο το ανοίγει μόνο ο διαχειριστής και διαγράφεται μετά την απόφαση.', 'Test: send a made-up document, not a real permit with personal details. Only the administrator can open the file and it is deleted after the decision.'), fileL], ['Αποστολή εγγράφου', 'Send document']);
+}
 function facts(l) {
   const c = category(l.category);
   return [span(['ΔΟΚΙΜΑΣΤΙΚΗ ΑΓΓΕΛΙΑ', 'TEST LISTING'], 'strong'), text('h3', l.title), put(el('p', {className: 'price'}), euro(l.asking_cents)),
-    span([`${c?.el ?? l.category} · ${l.made_year ?? 'άγνωστο έτος'}`, `${c?.en ?? l.category} · ${l.made_year ?? 'year unknown'}`], 'p'),
+    span([`${c?.el ?? l.category} · ${yearText(l.made_year)[0]}`, `${c?.en ?? l.category} · ${yearText(l.made_year)[1]}`], 'p'),
+    l.cultural ? put(el('p', {className: 'note danger'}), warning(l)) : null,
     l.condition ? text('p', l.condition) : null, l.description ? text('p', l.description, 'plain') : null];
 }
 function marks(l) {
@@ -80,18 +112,29 @@ function sellForm(l) {
   const [titleL, title] = field(['Τίτλος', 'Title'], {maxLength: 120, required: true, value: l?.title ?? ''});
   const [catL, cat] = choice(['Κατηγορία', 'Category'], CATEGORIES.map(c => [c.value, c.el, c.en]));
   cat.value = l?.category ?? CATEGORIES[0].value;
-  const [yearL, year] = field(['Έτος κατασκευής ή έκδοσης (κενό αν δεν το ξέρεις)', 'Year made or issued (empty if you do not know)'], {type: 'number', min: 1831, max: 2100, step: 1, value: l?.made_year ?? ''});
+  const [yearL, year] = field(['Έτος κατασκευής ή έκδοσης (κενό αν δεν το ξέρεις, -300 για το 300 π.Χ.)', 'Year made or issued (empty if you do not know, -300 for 300 BC)'], {type: 'number', min: -10000, max: 2100, step: 1, value: l?.made_year ?? ''});
   const [condL, cond] = field(['Κατάσταση', 'Condition'], {maxLength: 120, value: l?.condition ?? ''});
   const [priceL, price] = field(['Τιμή που ζητάς (€)', 'Asking price (€)'], {type: 'number', min: 0.01, max: 100000000, step: 0.01, required: true, value: l ? String(l.asking_cents / 100) : ''});
   const [descL, desc] = area(['Περιγραφή', 'Description'], {maxLength: 2000, value: l?.description ?? ''});
   const [certL, cert] = field(['Πιστοποίηση τρίτου, αν υπάρχει (εταιρεία και αριθμός)', 'Third-party certificate, if any (company and number)'], {maxLength: 120, value: l?.certificate ?? ''});
   const declared = el('input', {type: 'checkbox', required: true});
+  const cult = el('input', {type: 'checkbox', checked: l?.cultural ?? false});
+  const cultural = {label: el('label', {}, cult, span([' Είναι αρχαίο ή προστατευόμενο πολιτιστικό αντικείμενο', ' It is an antiquity or a protected cultural object']))};
+  const [originL, origin] = choice(['Χώρα προέλευσης', 'Country of origin'], ORIGIN); origin.value = l?.origin ?? '';
+  const [countryL, country] = field(['Ποια χώρα', 'Which country'], {maxLength: 60, value: l?.origin_country ?? ''});
+  const extra = el('div', {className: 'note danger', id: 'cultural'},
+    line('ΠΡΟΣΟΧΗ: για αρχαία και πολιτιστικά αντικείμενα ισχύουν ειδικοί νόμοι. Η αγγελία εμφανίζεται μόνο μετά από έλεγχο. Για προέλευση από την Ελλάδα ή άγνωστη, πρέπει να στείλεις άδεια κατοχής ή κυριότητας από το ελληνικό κράτος. Για άλλη χώρα, ο διαχειριστής αποφασίζει αν θα ζητήσει έγγραφο.',
+      'WARNING: special laws apply to antiquities and cultural objects. The listing is shown only after review. For Greek or unknown origin you must send a possession or ownership permit from the Greek state. For another country, the administrator decides whether to ask for a document.'), originL, countryL);
+  const old = () => cult.checked || (year.value !== '' && Number(year.value) <= 1830);
+  const refresh = () => { extra.hidden = !old(); origin.required = old(); countryL.hidden = origin.value !== 'foreign'; country.required = old() && origin.value === 'foreign'; };
+  for (const n of [cult, year, origin]) n.addEventListener('input', refresh);
+  refresh();
   let items = []; try { items = localItems(); } catch { /* damaged local data: typing by hand still works */ }
   const [pickL, pick] = choice(['Συμπλήρωση από τη συλλογή μου (προαιρετικά)', 'Fill in from my collection (optional)'], [['', '—', '—'], ...items.map(i => [i.id, i.name, i.name])]);
   // Only name, category, year and condition are copied. Cost, estimate, notes and serial numbers stay private.
   pick.addEventListener('change', () => {
     const i = items.find(x => x.id === pick.value); if (!i) return;
-    title.value = i.name; cat.value = i.category; year.value = i.details.year ?? '';
+    title.value = i.name; cat.value = i.category; year.value = i.details.year ?? ''; refresh();
     const f = fieldsFor(i.category).find(x => ['grade', 'condition'].includes(x.key) && i.details[x.key] !== undefined);
     const o = f?.options?.find(x => x[0] === i.details[f.key]);
     cond.value = f ? o ? L(o[1], o[2]) : String(i.details[f.key]) : '';
@@ -100,16 +143,19 @@ function sellForm(l) {
     line('Ο διαχειριστής ελέγχει κάθε αγγελία πριν τη δουν τα άλλα μέλη. Μην γράφεις τηλέφωνο, διεύθυνση ή στοιχεία τράπεζας.', 'The administrator checks every listing before other members see it. Do not type a phone number, address or bank details.'),
     form(async () => {
       await rpc('market_save_listing', {p: {id: l?.id ?? null, title: title.value, category: cat.value, made_year: year.value === '' ? null : Number(year.value), condition: cond.value,
-        asking_cents: cents(price), description: desc.value, certificate: cert.value, declared: declared.checked}});
+        asking_cents: cents(price), description: desc.value, certificate: cert.value, declared: declared.checked,
+        cultural: old(), origin: old() ? origin.value : '', origin_country: old() && origin.value === 'foreign' ? country.value : ''}});
       editing = null; say(['Η αγγελία στάλθηκε για έλεγχο.', 'The listing was sent for review.']); await draw();
     }, [...(items.length && !l ? [pickL] : []), titleL, el('div', {className: 'fields'}, catL, yearL, priceL), condL, descL, certL,
-      el('label', {}, declared, span([' Δηλώνω ότι το αντικείμενο δεν είναι αρχαίο ή προστατευόμενο πολιτιστικό αγαθό, δεν κατασκευάστηκε έως και το 1830, δεν προέρχεται από ανασκαφή και δεν γνωρίζω ότι είναι πλαστό ή κλεμμένο.',
-        ' I state that the item is not an antiquity or a protected cultural object, was not made up to and including 1830, does not come from an excavation, and that I do not know it to be fake or stolen.']))], ['Αποστολή για έλεγχο', 'Send for review']),
+      cultural.label, extra,
+      el('label', {}, declared, span([' Δηλώνω ότι τα στοιχεία είναι αληθινά, ότι έγραψα αν το αντικείμενο είναι αρχαίο ή πολιτιστικό, ότι δεν προέρχεται από παράνομη ανασκαφή ή εξαγωγή και ότι δεν γνωρίζω ότι είναι πλαστό ή κλεμμένο.',
+        ' I state that the details are true, that I said whether the item is an antiquity or a cultural object, that it does not come from an illegal excavation or export, and that I do not know it to be fake or stolen.']))], ['Αποστολή για έλεγχο', 'Send for review']),
     l ? button(['Ακύρωση', 'Cancel'], () => { editing = null; show(); }) : null);
 }
 function mineCard() {
   return box('mine', ['Οι αγγελίες μου', 'My listings'], ...(home.mine.length ? [el('div', {className: 'grid'}, ...home.mine.map(l => el('article', {className: 'card'}, ...facts(l), span(STATUS[l.status], 'strong'),
-    l.note ? span([`Λόγος: ${l.note}`, `Reason: ${l.note}`], 'p') : null,
+    PERMIT[l.permit] ? span(PERMIT[l.permit], 'p') : null, l.note ? span([`Μήνυμα διαχειριστή: ${l.note}`, `Message from the administrator: ${l.note}`], 'p') : null,
+    home.open && l.status === 'review' && ['requested', 'submitted'].includes(l.permit) ? permitForm(l) : null,
     home.open && ['draft', 'review', 'published', 'withdrawn'].includes(l.status) && home.me ? button(['Διόρθωση', 'Correct'], () => { editing = l; show(); document.getElementById('sell').scrollIntoView(); }) : null,
     ['draft', 'review', 'published'].includes(l.status) ? button(['Απόσυρση', 'Withdraw'], run(async () => { await rpc('market_withdraw', {p_listing: l.id}); say(['Η αγγελία αποσύρθηκε.', 'The listing was withdrawn.']); await draw(); })) : null)))]
     : [line('Δεν έχεις αγγελίες.', 'You have no listings.')]));
@@ -159,8 +205,9 @@ function show() {
   const parts = [];
   if (!home.open) parts.push(box('closed', ['Το marketplace είναι κλειστό', 'The marketplace is closed'], line('Ο διαχειριστής το ανοίγει μόνο για δοκιμές.', 'The administrator opens it only for tests.')));
   if (home.open && !home.me) parts.push(joinCard());
-  if (home.open) parts.push(box('listings', ['Αγγελίες', 'Listings'], ...(home.listings.length ? [el('div', {className: 'grid'}, ...home.listings.map(listingCard))] : [line('Δεν υπάρχουν αγγελίες άλλων μελών.', 'There are no listings from other members.')])));
-  if (home.me) { parts.push(conversationsCard(), mineCard()); if (home.open) parts.push(sellForm(editing)); parts.push(joinCard()); }
+  if (home.me) parts.push(mineCard());
+  if (home.open) parts.push(box('listings', ['Αγγελίες άλλων μελών', 'Listings of other members'], ...(home.listings.length ? [el('div', {className: 'grid'}, ...home.listings.map(listingCard))] : [line('Δεν υπάρχουν ακόμη. Οι δικές σου είναι στην κάρτα «Οι αγγελίες μου».', 'None yet. Yours are in the card “My listings”.')])));
+  if (home.me) { parts.push(conversationsCard()); if (home.open) parts.push(sellForm(editing)); parts.push(joinCard()); }
   root.replaceChildren(...parts); translate(root);
 }
 async function draw() { home = await rpc('market_home'); show(); }

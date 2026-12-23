@@ -26,4 +26,4 @@
 #market .card,#admin-market .card,#market details,#market form,#admin-market form{min-width:0;max-width:100%}
 .plain{white-space:pre-wrap;overflow-wrap:anywhere}
 .talk{list-style:none;padding:0;width:100%}.talk li{border-top:1px solid var(--line);padding:.5rem 0}
-#admin-status,#market-status{position:sticky;top:.5rem;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+#admin-status.fresh,#market-status.fresh{position:sticky;top:.5rem;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.15)}

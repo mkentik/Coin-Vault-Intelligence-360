@@ -45,9 +45,9 @@ begin
   x := pg_temp.call(b, 'aal1', 'authenticated', $q$select public.market_join('Tmp buyer','private',true)::text$q$);
   checks := checks || jsonb_build_array(jsonb_build_array('the buyer joins', (x = '') is true, left(x, 90)));
   x := pg_temp.call(a, 'aal1', 'authenticated', $q$select public.market_save_listing('{"title":"test","description":"","category":"Νομίσματα","made_year":1830,"condition":"","asking_cents":5000,"certificate":"","declared":true}')::text$q$);
-  checks := checks || jsonb_build_array(jsonb_build_array('an item of 1830 is refused', (x = 'ERR:prohibited_item') is true, left(x, 90)));
+  checks := checks || jsonb_build_array(jsonb_build_array('an item of 1830 without origin is refused', (x = 'ERR:origin_required') is true, left(x, 90)));
   x := pg_temp.call(a, 'aal1', 'authenticated', $q$select public.market_save_listing('{"title":"test","description":"","category":"Νομίσματα","made_year":-300,"condition":"","asking_cents":5000,"certificate":"","declared":true}')::text$q$);
-  checks := checks || jsonb_build_array(jsonb_build_array('an ancient item is refused', (x = 'ERR:prohibited_item') is true, left(x, 90)));
+  checks := checks || jsonb_build_array(jsonb_build_array('an ancient item without origin is refused', (x = 'ERR:origin_required') is true, left(x, 90)));
   x := pg_temp.call(a, 'aal1', 'authenticated', $q$select public.market_save_listing('{"title":"test","description":"","category":"Νομίσματα","made_year":1973,"condition":"","asking_cents":5000,"certificate":"","declared":true}')::text$q$);
   l := x;
   checks := checks || jsonb_build_array(jsonb_build_array('a listing is sent for review', (length(x) = 36) is true, left(x, 90)));
@@ -64,6 +64,24 @@ begin
   o := x;
   x := pg_temp.call(adm, 'aal2', 'authenticated', format($q$select public.admin_market_decide(%L,1,'approve','',false)::text$q$, o));
   checks := checks || jsonb_build_array(jsonb_build_array('suspicious words stop a quick approval', (x = 'ERR:check_flags') is true, left(x, 90)));
+  x := pg_temp.call(a, 'aal1', 'authenticated', $q$select public.market_save_listing('{"title":"test","description":"","category":"Νομίσματα","made_year":-300,"origin":"greece","condition":"","asking_cents":5000,"certificate":"","declared":true}')::text$q$);
+  o := x;
+  x := pg_temp.call(adm, 'aal2', 'authenticated', format($q$select public.admin_market_decide(%L,1,'approve','',true)::text$q$, o));
+  checks := checks || jsonb_build_array(jsonb_build_array('Greek antiquity: no approval without a permit', (x = 'ERR:permit_missing') is true, left(x, 90)));
+  x := pg_temp.call(b, 'aal1', 'authenticated', format($q$select public.market_send_permit(%L,'AAAA')::text$q$, o));
+  checks := checks || jsonb_build_array(jsonb_build_array('another member cannot send the permit', (x = 'ERR:permit_not_asked') is true, left(x, 90)));
+  x := pg_temp.call(a, 'aal1', 'authenticated', format($q$select public.market_send_permit(%L,'PGh0bWw+')::text$q$, o));
+  checks := checks || jsonb_build_array(jsonb_build_array('a file that is not PDF, JPEG or PNG is refused', (x = 'ERR:invalid_file') is true, left(x, 90)));
+  x := pg_temp.call(a, 'aal1', 'authenticated', format($q$select public.market_send_permit(%L,encode(('%%PDF-1.4' || repeat('x',200))::bytea,'base64'))::text$q$, o));
+  checks := checks || jsonb_build_array(jsonb_build_array('the seller sends a permit', (x = '') is true, left(x, 90)));
+  x := pg_temp.call(a, 'aal1', 'authenticated', format($q$select public.admin_market_permit(%L)::text$q$, o));
+  checks := checks || jsonb_build_array(jsonb_build_array('a member cannot open a permit file', (x = 'ERR:admin_requires_role_and_mfa') is true, left(x, 90)));
+  x := pg_temp.call(adm, 'aal2', 'authenticated', format($q$select public.admin_market_permit(%L)::text$q$, o));
+  checks := checks || jsonb_build_array(jsonb_build_array('the administrator opens it', (x like '%application/pdf%') is true, left(x, 90)));
+  x := pg_temp.call(adm, 'aal2', 'authenticated', format($q$select public.admin_market_decide(%L,2,'approve','',true)::text$q$, o));
+  checks := checks || jsonb_build_array(jsonb_build_array('then the approval works', (x = '') is true, left(x, 90)));
+  select count(*)::text into x from market.documents where listing_id = o::uuid;
+  checks := checks || jsonb_build_array(jsonb_build_array('the file is erased at the decision', (x = '0') is true, left(x, 90)));
   x := pg_temp.call(a, 'aal1', 'authenticated', format($q$select public.market_offer(%L,100)::text$q$, l));
   checks := checks || jsonb_build_array(jsonb_build_array('no offer on an own listing', (x = 'ERR:own_listing') is true, left(x, 90)));
   x := pg_temp.call(b, 'aal1', 'authenticated', format($q$select public.market_offer(%L,4000)::text$q$, l));
@@ -85,7 +103,7 @@ begin
   checks := checks || jsonb_build_array(jsonb_build_array('a block stops messages', (x = 'ERR:not_available') is true, left(x, 90)));
   x := pg_temp.call(null, '', 'anon', $q$select public.market_home()::text$q$);
   checks := checks || jsonb_build_array(jsonb_build_array('a visitor is refused', (x like 'ERR:permission denied%') is true, left(x, 90)));
-  foreach h in array array['sellers','listings','offers','messages','conversations','blocks','reports','events','settings'] loop
+  foreach h in array array['sellers','listings','offers','messages','conversations','blocks','reports','events','settings','documents'] loop
   x := pg_temp.call(a, 'aal1', 'authenticated', format('select count(*)::text from market.%I', h));
   checks := checks || jsonb_build_array(jsonb_build_array('direct read refused: ' || h || '', (x like 'ERR:permission denied%') is true, left(x, 90)));
   end loop;
