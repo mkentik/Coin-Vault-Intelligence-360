@@ -29,7 +29,7 @@
 | Cloud Vault και λογαριασμοί | Νέο, σε staging |
 | Coin ID, Banknote ID, γραμματόσημα με ειδικά πεδία, αναγνώριση εικόνας | Όχι |
 | Παραλλαγές, σπανιότητα, βοηθός grading, γνησιότητα, αποτίμηση, παρακολούθηση τιμών | Όχι |
-| Marketplace, Offers, Messages, Trust Passport | Όχι (μόνο δομή βάσης) |
+| Marketplace, Offers, Messages, Trust Passport | Κλειστή δοκιμή στο staging, χωρίς πληρωμές (docs/PHASE5A-REPORT.md) |
 | Συνδρομές με πληρωμή | Όχι |
 | Referrals, τοπικές τιμές, εγγενείς εφαρμογές | Όχι |
 
