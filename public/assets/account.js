@@ -1,10 +1,12 @@
-import {configured, session, needsMfa, signIn, signOut, refreshUser, changePassword, enrollTotp, verifyTotp,
+import {configured, session, needsMfa, signIn, signUp, authSettings, signOut, refreshUser, changePassword, enrollTotp, verifyTotp,
   requestPasswordReset, recovery, rpc, select, updateProfile, sync, meta, saveMeta, localItems, writeLocal, message, POLICY, VAULT, META, AUTH, BACKUP} from './cloud.mjs';
 import {encode} from './model.mjs';
 import {resolve} from './sync.mjs';
 import {el, span, button, card, field, download} from './ui.mjs';
 import {L, put} from './i18n.mjs';
 import {category, fieldsFor} from './categories.mjs';
+import {SIGNUP_OPEN, TERMS_VERSION} from './config.mjs';
+import {captcha} from './turnstile.mjs';
 
 const root = document.getElementById('account');
 const status = document.getElementById('account-status');
@@ -16,19 +18,48 @@ const run = fn => async (...a) => { try { await fn(...a); } catch (e) { fail(e);
 const euro = (c, locale = 'el-GR') => new Intl.NumberFormat(locale, {style: 'currency', currency: 'EUR'}).format(c / 100);
 const exportLocal = () => download('coinvault-backup.json', encode(localItems()));
 
+const PASSWORD_LENGTH = 12;
 function signedOut() {
+  const check = captcha();
   const [emailLabel, email] = field('Email', {type: 'email', required: true, autocomplete: 'username'});
   const [passLabel, password] = field(['Κωδικός', 'Password'], {type: 'password', required: true, autocomplete: 'current-password'});
   const form = el('form', {onsubmit: run(async e => {
     e.preventDefault(); say(['Σύνδεση…', 'Signing in…']);
-    await signIn(email.value.trim(), password.value); say(''); await render();
-  })}, emailLabel, passLabel, el('button', {type: 'submit', className: 'primary'}, span(['Σύνδεση', 'Sign in'])));
+    await signIn(email.value.trim(), password.value, await check.token()); say(''); await render();
+  })}, emailLabel, passLabel, check.node, el('button', {type: 'submit', className: 'primary'}, span(['Σύνδεση', 'Sign in'])));
   const forgot = button(['Ξέχασα τον κωδικό', 'I forgot my password'], run(async () => {
     if (!email.value.trim()) { say(['Γράψε πρώτα το email σου.', 'Type your email first.']); return; }
-    await requestPasswordReset(email.value.trim(), location.origin + '/account/');
+    await requestPasswordReset(email.value.trim(), location.origin + '/account/', await check.token());
     say(['Αν υπάρχει λογαριασμός με αυτό το email, θα λάβεις σύνδεσμο για νέο κωδικό.', 'If an account exists for this email, you will receive a link for a new password.']);
   }));
-  return [card(['Σύνδεση', 'Sign in'], form, forgot, para('Η δημόσια εγγραφή είναι κλειστή. Τους λογαριασμούς τους δημιουργεί ο ιδιοκτήτης.', 'Public sign-up is closed. The owner creates the accounts.', {className: 'muted'}))];
+  return [card(['Σύνδεση', 'Sign in'], form, forgot), signUpCard()];
+}
+
+// The form opens only when this build allows it AND the server accepts registrations.
+function signUpCard() {
+  const note = para('Η εγγραφή είναι κλειστή. Τους λογαριασμούς τους δημιουργεί ο ιδιοκτήτης.', 'Sign-up is closed. The owner creates the accounts.', {className: 'note'});
+  const [emailLabel, email] = field('Email', {type: 'email', required: true, autocomplete: 'email'});
+  const [passLabel, password] = field([`Κωδικός (τουλάχιστον ${PASSWORD_LENGTH} χαρακτήρες)`, `Password (at least ${PASSWORD_LENGTH} characters)`], {type: 'password', minLength: PASSWORD_LENGTH, required: true, autocomplete: 'new-password'});
+  const tick = (...text) => { const box = el('input', {type: 'checkbox', required: true}); return el('label', {className: 'tick'}, box, el('span', {}, ...text)); };
+  const page = (href, text) => put(el('a', {href, target: '_blank', rel: 'noopener'}), text);
+  const slot = el('div');
+  let check = {token: async () => undefined};
+  const fields = el('fieldset', {disabled: true}, emailLabel, passLabel,
+    tick(span(['Είμαι τουλάχιστον 18 ετών.', 'I am at least 18 years old.'])),
+    tick(span(['Συμφωνώ με τους ', 'I agree to the ']), page('/terms/', ['όρους χρήσης', 'terms of use']), span(['. Διάβασα την ', '. I have read the ']), page('/privacy-policy/', ['πολιτική απορρήτου', 'privacy policy']), '.'),
+    slot, el('button', {type: 'submit'}, span(['Δημιουργία λογαριασμού', 'Create account'])));
+  const form = el('form', {onsubmit: run(async e => {
+    e.preventDefault(); say(['Αποστολή…', 'Sending…']);
+    await signUp(email.value.trim(), password.value, TERMS_VERSION, location.origin + '/account/', await check.token());
+    e.target.reset();
+    say(['Έλεγξε το email σου. Αν το email δεν έχει ήδη λογαριασμό, θα λάβεις σύνδεσμο επιβεβαίωσης.', 'Check your email. If the address has no account yet, you will receive a confirmation link.']);
+  })}, fields);
+  if (SIGNUP_OPEN) authSettings().then(s => {
+    if (s.disable_signup !== false) return;
+    check = captcha(); if (check.node) slot.replaceChildren(check.node);
+    fields.disabled = false; note.remove();
+  }, () => { /* offline: the form stays closed */ });
+  return card(['Νέος λογαριασμός', 'New account'], note, form);
 }
 
 function codeForm(factorId, onDone) {
@@ -197,14 +228,15 @@ function resetCard(r) {
 async function start() {
   const hash = new URLSearchParams(location.hash.slice(1));
   const recovering = hash.get('type') === 'recovery' && hash.get('access_token');
+  const confirmed = hash.get('type') === 'signup' && hash.get('access_token');
   const failed = hash.get('error_code');
-  if (!configured || (!recovering && !failed)) return render();
+  if (!configured || (!recovering && !confirmed && !failed)) return render();
   history.replaceState(null, '', location.pathname);
   if (recovering) {
     try { root.replaceChildren(resetCard(await recovery(recovering))); return; }
     catch (e) { fail(e); return render(); }
   }
-  say(message(failed)); return render();
+  say(confirmed ? ['Το email επιβεβαιώθηκε. Μπορείς να συνδεθείς.', 'Your email is confirmed. You can sign in.'] : message(failed)); return render();
 }
 
 let turn = 0;

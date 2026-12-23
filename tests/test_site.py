@@ -12,11 +12,14 @@ class Links(HTMLParser):
     def handle_starttag(self,tag,attrs):
         for k,v in attrs:
             if k in ('href','src') and v:self.links.append(v)
-# A build with accounts has three more pages: /ai/, /valuation/ and /market/.
-CLOUD='SUPABASE_URL="https' in (ROOT/'assets'/'config.mjs').read_text()
+# A build with accounts has /valuation/, /terms/ and /privacy-policy/. The AI and marketplace tests have their own switches.
+CONFIG=(ROOT/'assets'/'config.mjs').read_text()
+CLOUD='SUPABASE_URL="https' in CONFIG
+AI,MARKET=('"ai": true' in CONFIG),('"market": true' in CONFIG)
+EXTRA=3*CLOUD+AI+MARKET
 class Site(unittest.TestCase):
     def test_links(self):
-        pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),15+3*CLOUD);self.assertEqual((ROOT/'market'/'index.html').exists(),CLOUD);self.assertEqual((ROOT/'ai'/'index.html').exists(),CLOUD);self.assertEqual((ROOT/'valuation'/'index.html').exists(),CLOUD)
+        pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),15+EXTRA);self.assertEqual((ROOT/'market'/'index.html').exists(),MARKET);self.assertEqual((ROOT/'ai'/'index.html').exists(),AI);self.assertEqual((ROOT/'valuation'/'index.html').exists(),CLOUD)
         all_links=set()
         for p in pages:
             html=p.read_text();self.assertIn('noindex',html)
@@ -31,14 +34,14 @@ class Site(unittest.TestCase):
             self.assertIn(url,all_links)
     def test_precache(self):
         m=re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text())
-        paths=json.loads(m.group(1));self.assertEqual(len(paths),67+3*CLOUD)
+        paths=json.loads(m.group(1));self.assertEqual(len(paths),68+EXTRA)
         class Quiet(SimpleHTTPRequestHandler):
             def log_message(self,*args):pass
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         try:
             for path in paths:
-                with urlopen(f'http://127.0.0.1:{server.server_port}{path}',timeout=3) as r:self.assertEqual(r.status,200,path)
+                with urlopen(f'http://127.0.0.1:{server.server_port}{path}',timeout=3) as r:r.read();self.assertEqual(r.status,200,path)
         finally:server.shutdown();server.server_close();thread.join()
     def test_brand_icons(self):
         def png(path):

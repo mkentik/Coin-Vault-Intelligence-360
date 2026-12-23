@@ -23,6 +23,16 @@ export function diff(items, base) {
   return changes;
 }
 
+// What this device holds, for a reply with only the differences: {id: version}.
+export const known = base => Object.fromEntries(Object.entries(base).map(([id, b]) => [id, b.version]));
+// The full list of the server, from what this device held and the differences.
+export function rebuild(base, {items, gone}) {
+  const rows = new Map(Object.entries(base));
+  for (const id of gone) rows.delete(id);
+  for (const i of items) rows.set(i.id, i);
+  return [...rows.values()];
+}
+
 // sent: local items when the request left. current: local items now.
 export function merge({sent, current, base, items, conflicts}) {
   const before = byId(sent), now = byId(current), server = byId(items), clash = new Set(conflicts);

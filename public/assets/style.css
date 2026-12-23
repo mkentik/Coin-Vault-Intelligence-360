@@ -27,3 +27,4 @@
 .plain{white-space:pre-wrap;overflow-wrap:anywhere}
 .talk{list-style:none;padding:0;width:100%}.talk li{border-top:1px solid var(--line);padding:.5rem 0}
 #admin-status.fresh,#market-status.fresh{position:sticky;top:.5rem;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+fieldset{border:0;margin:0;padding:0;min-width:0}fieldset:disabled{opacity:.65}fieldset a{text-decoration:underline}.captcha{min-height:65px;margin:.75rem 0}

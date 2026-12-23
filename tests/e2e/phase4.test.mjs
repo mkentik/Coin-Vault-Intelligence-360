@@ -21,7 +21,7 @@ before(async () => {
   // A copy of the site, built with the local stack's public values.
   dir = await mkdtemp(join(tmpdir(), 'cv-'));
   await cp(join(REPO, 'public'), join(dir, 'public'), {recursive: true});
-  await writeFile(join(dir, 'config.json'), JSON.stringify({url: API, publishableKey: PUBLISHABLE}));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({url: API, publishableKey: PUBLISHABLE, ai: true, market: true}));
   execFileSync('python3', [join(REPO, 'scripts/build.py')], {env: {...process.env, COINVAULT_OUT: join(dir, 'public'), COINVAULT_CONFIG: join(dir, 'config.json')}});
   const root = join(dir, 'public');
   const headers = Object.fromEntries((await readFile(join(root, '_headers'), 'utf8')).split('\n').slice(1)
@@ -64,7 +64,7 @@ const button = (page, name) => page.getByRole('button', {name, exact: true});
 // Phase 4: prices typed by the user, the estimate, saved valuations and the source registry.
 async function login(page, user) {
   await go(page, '/account/');
-  await page.getByLabel('Email').fill(user.email);
+  await page.getByLabel('Email').first().fill(user.email);
   await page.getByLabel('Κωδικός', {exact: true}).fill(PASSWORD);
   await button(page, 'Σύνδεση').click();
   await button(page, 'Αποσύνδεση').waitFor();

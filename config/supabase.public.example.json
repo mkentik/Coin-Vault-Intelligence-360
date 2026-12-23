@@ -1,4 +1,8 @@
 {
   "url": "https://YOUR-PROJECT.supabase.co",
-  "publishableKey": "sb_publishable_REPLACE_ME"
+  "publishableKey": "sb_publishable_REPLACE_ME",
+  "ai": false,
+  "market": false,
+  "signup": false,
+  "turnstileSiteKey": ""
 }
