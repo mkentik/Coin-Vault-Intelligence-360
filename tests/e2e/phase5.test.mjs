@@ -79,6 +79,17 @@ async function enter(page, name) {
   await button(page, 'Συμμετοχή στη δοκιμή').click();
   await said(page, 'Το προφίλ αποθηκεύτηκε');
 }
+async function enterAdmin(a, secret) {
+  const admin = await device(ipad);
+  await go(admin, '/account/');
+  await admin.getByLabel('Email').fill(a.email);
+  await admin.getByLabel('Κωδικός', {exact: true}).fill(PASSWORD);
+  await button(admin, 'Σύνδεση').click();
+  await admin.getByLabel('Κωδικός 6 ψηφίων').fill(totp(secret, Date.now() + 30000));
+  await button(admin, 'Επιβεβαίωση').click();
+  await statusHas(admin, 'Ο κωδικός έγινε δεκτός');
+  return admin;
+}
 beforeEach(() => sql('delete from market.sellers; update market.settings set is_open = true'));
 
 run('closed or signed out, the page only explains', async () => {
@@ -111,16 +122,9 @@ run('listing, approval by the administrator, offer, message and acceptance work 
 
   const buyer = await market(b, {serviceWorkers: 'block', ...devices['Pixel 7']});
   await enter(buyer, 'Αγοραστής Β');
-  await buyer.locator('#listings').filter({hasText: 'Δεν υπάρχουν αγγελίες'}).waitFor();
+  await buyer.locator('#listings').filter({hasText: 'Δεν υπάρχουν ακόμη'}).waitFor();
 
-  const admin = await device(ipad);
-  await go(admin, '/account/');
-  await admin.getByLabel('Email').fill(a.email);
-  await admin.getByLabel('Κωδικός', {exact: true}).fill(PASSWORD);
-  await button(admin, 'Σύνδεση').click();
-  await admin.getByLabel('Κωδικός 6 ψηφίων').fill(totp(secret, Date.now() + 30000));
-  await button(admin, 'Επιβεβαίωση').click();
-  await statusHas(admin, 'Ο κωδικός έγινε δεκτός');
+  const admin = await enterAdmin(a, secret);
   await go(admin, '/admin/');
   const box = admin.locator('#admin-market');
   await box.filter({hasText: 'Λέξεις που θυμίζουν αρχαίο'}).waitFor();
@@ -159,15 +163,61 @@ run('listing, approval by the administrator, offer, message and acceptance work 
   assert.equal(sql('select count(*) from market.listings'), '0');
 });
 
-run('an item up to 1830 is refused by the server and the page works in English', async () => {
+run('an antiquity shows a warning, takes a permit file and is published after the administrator opens it', async () => {
+  const [s, b, a] = [await createUser('p5'), await createUser('p5'), await createUser('p5')];
+  sql(`insert into public.user_roles (user_id, role) values ('${a.id}', 'admin')`);
+  const {secret} = await withMfa(a);
+  const seller = await market(s);
+  await enter(seller, 'Πωλητής Α');
+  await seller.getByLabel('Τίτλος').fill('Δραχμή');
+  assert.equal(await seller.locator('#cultural').isVisible(), false);
+  await seller.getByLabel('Έτος κατασκευής').fill('-300');
+  await seller.locator('#cultural').filter({hasText: 'ΠΡΟΣΟΧΗ'}).waitFor();
+  assert.equal(await seller.getByLabel('Ποια χώρα').isVisible(), false);
+  await seller.getByLabel('Χώρα προέλευσης').selectOption('greece');
+  await seller.getByLabel('Τιμή που ζητάς').fill('50');
+  await seller.getByLabel('Δηλώνω ότι').check();
+  await noSideScroll(seller); await shot(seller, 'phase5-antiquity-form');
+  await button(seller, 'Αποστολή για έλεγχο').click();
+  await seller.locator('#mine').filter({hasText: 'ζητά άδεια'}).waitFor();
+  const photo = await seller.screenshot();
+  await seller.getByLabel('Άδεια κατοχής').setInputFiles({name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('not a picture')});
+  await button(seller, 'Αποστολή εγγράφου').click();
+  await said(seller, 'PDF, JPEG ή PNG');
+  await seller.getByLabel('Άδεια κατοχής').setInputFiles({name: 'x.png', mimeType: 'image/png', buffer: photo});
+  await button(seller, 'Αποστολή εγγράφου').click();
+  await seller.locator('#mine').filter({hasText: 'Το έγγραφο στάλθηκε και'}).waitFor();
+  await shot(seller, 'phase5-antiquity-mine');
+
+  const admin = await enterAdmin(a, secret);
+  await go(admin, '/admin/');
+  const box = admin.locator('#admin-market');
+  await box.filter({hasText: 'Θέλει άδεια από το ελληνικό κράτος'}).waitFor();
+  const [file] = await Promise.all([admin.waitForEvent('download'), box.getByRole('button', {name: 'Άνοιγμα εγγράφου'}).click()]);
+  assert.equal(file.suggestedFilename(), 'permit.jpg');
+  assert.deepEqual([...(await readFile(await file.path())).subarray(0, 3)], [0xff, 0xd8, 0xff]);
+  await box.getByLabel('Έλεγξα τις σημάνσεις').check();
+  await box.getByRole('button', {name: 'Έγκριση', exact: true}).click();
+  await admin.getByText('Η αγγελία εγκρίθηκε').waitFor();
+  const buyer = await market(b, {serviceWorkers: 'block', ...devices['Pixel 7']});
+  await enter(buyer, 'Αγοραστής Β');
+  await buyer.locator('#listings').filter({hasText: 'ΠΡΟΣΟΧΗ: αρχαίο ή πολιτιστικό αντικείμενο. Προέλευση: Ελλάδα. Ο διαχειριστής είδε έγγραφο'}).waitFor();
+  await noSideScroll(buyer);
+  assert.equal(sql('select count(*) from market.documents'), '0');
+});
+
+run('a foreign antiquity needs the country, and the page works in English', async () => {
   const page = await market(await createUser('p5'));
   await enter(page, 'Γ');
   await page.getByLabel('Τίτλος').fill('Νόμισμα');
-  await page.getByLabel('Έτος κατασκευής').evaluate(n => { n.min = ''; n.value = '1500'; });
+  await page.getByLabel('Είναι αρχαίο ή προστατευόμενο').check();
+  await page.getByLabel('Χώρα προέλευσης').selectOption('foreign');
+  await page.getByLabel('Ποια χώρα').fill('Ιταλία');
   await page.getByLabel('Τιμή που ζητάς').fill('50');
   await page.getByLabel('Δηλώνω ότι').check();
   await button(page, 'Αποστολή για έλεγχο').click();
-  await said(page, 'έως και το 1830');
+  await page.locator('#mine').filter({hasText: 'Προέλευση: Ιταλία'}).waitFor();
+  assert.equal(await page.getByLabel('Άδεια κατοχής').count(), 0); // only when the administrator asks
   await page.evaluate(() => localStorage.setItem('cv-lang', 'en'));
   await page.reload();
   await page.getByRole('heading', {name: 'New test listing'}).waitFor();

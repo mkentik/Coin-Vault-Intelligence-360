@@ -25,8 +25,8 @@ Use the earlier V3 development pack as reference, not as permission to overwrite
 | Authenticity/provenance | planned | expert review; proof limitations |
 | Valuation intelligence | user-typed sales with sources, range and confidence, accepted on staging, not on production; no catalog or shared price data (docs/PHASE4-REPORT.md) | source licenses for shared data |
 | Price watch and trends | planned | licensed dated series |
-| Marketplace | informational page only | verified sellers, moderation, legal |
-| Offers/messages | planned | abuse prevention, privacy |
+| Marketplace | public page informational; closed sandbox with test listings on staging, owner review pending, no payments (docs/PHASE5A-REPORT.md) | verified sellers, moderation, legal |
+| Offers/messages | in the staging sandbox only, owner review pending | abuse prevention, privacy |
 | Trust Passport | planned | identity vs proof-of-possession vs expert authentication |
 | Subscription/credits | proposal only | ledger and payment tests |
 | Profit Protection Engine | accepted on staging with simulated providers, not on production; external spend disabled (docs/PHASE3-REPORT.md) | provider terms, real budget approval |

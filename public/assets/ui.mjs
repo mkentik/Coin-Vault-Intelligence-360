@@ -16,3 +16,9 @@ export function download(name, text) {
   el('a', {href: url, download: name}).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+// A status message that stays in view for a few seconds, then returns to its place in the page.
+let fresh;
+export function announce(node, text, put) {
+  put(node, text); node.classList.add('fresh'); clearTimeout(fresh); fresh = setTimeout(() => node.classList.remove('fresh'), 6000);
+}
+export const yearText = y => y === null || y === undefined ? ['άγνωστο έτος', 'year unknown'] : y < 0 ? [`${-y} π.Χ.`, `${-y} BC`] : [String(y), String(y)];
