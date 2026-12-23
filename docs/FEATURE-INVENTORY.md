@@ -31,7 +31,7 @@
 | Παραλλαγές, σπανιότητα, βοηθός grading, γνησιότητα, αποτίμηση, παρακολούθηση τιμών | Όχι |
 | Marketplace, Offers, Messages, Trust Passport | Κλειστή δοκιμή στο staging, χωρίς πληρωμές (docs/PHASE5A-REPORT.md) |
 | Φωτογραφίες και συγχρονισμός φωτογραφιών | Στο staging, αποδεκτό 23/12/2026 (docs/PHASE5A1-REPORT.md) |
-| Ένα δωρεάν δικαίωμα για όλους, κοινός χώρος, χωρίς πακέτα | Stage A, στη branch `community-free-stage-a`, περιμένει αποδοχή (docs/COMMUNITY-FREE-STAGE-A-REPORT.md) |
+| Ένα δωρεάν δικαίωμα για όλους, κοινός χώρος, χωρίς πακέτα | Stage A, στο staging, αποδεκτό 23/12/2026 (docs/COMMUNITY-FREE-STAGE-A-REPORT.md) |
 | Τοπική εισαγωγή CSV/TSV με προεπισκόπηση, εξαγωγή CSV | Stage A, ίδια branch |
 | Συνδρομές με πληρωμή | Όχι. Καταργήθηκαν ως στόχος με την απόφαση Community Free |
 | Referrals, τοπικές τιμές, εγγενείς εφαρμογές | Όχι |
