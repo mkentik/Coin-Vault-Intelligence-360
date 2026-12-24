@@ -1,5 +1,5 @@
 import {configured, session, needsMfa, signIn, signUp, authSettings, signOut, refreshUser, changePassword, enrollTotp, verifyTotp,
-  requestPasswordReset, recovery, access, openReset, rpc, select, updateProfile, sync, meta, saveMeta, localItems, writeLocal, message, POLICY, VAULT, META, AUTH, BACKUP} from './cloud.mjs';
+  requestPasswordReset, recovery, access, openReset, serviceInfo, rpc, select, updateProfile, sync, meta, saveMeta, localItems, writeLocal, message, POLICY, VAULT, META, AUTH, BACKUP} from './cloud.mjs';
 import {encode} from './model.mjs';
 import {resolve} from './sync.mjs';
 import {el, span, button, card, field, download} from './ui.mjs';
@@ -43,6 +43,8 @@ const page = (href, text) => put(el('a', {href, target: '_blank', rel: 'noopener
 const consentTicks = () => [tick(span(['Είμαι τουλάχιστον 18 ετών.', 'I am at least 18 years old.'])),
   tick(span(['Συμφωνώ με τους ', 'I agree to the ']), page('/terms/', ['όρους χρήσης', 'terms of use']), span(['. Διάβασα την ', '. I have read the ']), page('/privacy-policy/', ['πολιτική απορρήτου', 'privacy policy']), '.')];
 
+const noBackups = () => para('Η υπηρεσία είναι δοκιμαστική και δεν έχει καθημερινά αντίγραφα ασφαλείας. Κάνε εξαγωγή των δεδομένων σου κάθε εβδομάδα.', 'This is a test service without daily backups. Export your data every week.', {className: 'note danger'});
+
 // The form opens only when this build allows it AND the server accepts registrations.
 function signUpCard() {
   const note = para(...(FEATURES.invites ? ['Η εγγραφή είναι κλειστή. Μπαίνεις μόνο με προσωπική πρόσκληση από τον διαχειριστή.', 'Sign-up is closed. You can join only with a personal invitation from the administrator.'] : ['Η εγγραφή είναι κλειστή. Τους λογαριασμούς τους δημιουργεί ο ιδιοκτήτης.', 'Sign-up is closed. The owner creates the accounts.']), {className: 'note'});
@@ -51,7 +53,7 @@ function signUpCard() {
   const slot = el('div');
   let check = {token: async () => undefined};
   const fields = el('fieldset', {disabled: true}, emailLabel, passLabel,
-    ...consentTicks(),
+    noBackups(), ...consentTicks(),
     slot, el('button', {type: 'submit'}, span(['Δημιουργία λογαριασμού', 'Create account'])));
   const form = el('form', {onsubmit: run(async e => {
     e.preventDefault(); say(['Αποστολή…', 'Sending…']);
@@ -132,9 +134,9 @@ function syncCard(consented) {
       }), 'danger')));
   if (n === null) return card(SYNC, put(el('p'), message('local-damaged')));
   if (!consented) return card(SYNC,
-    para('Με τη συγκατάθεσή σου, τα ονόματα, οι κατηγορίες, τα ποσά, οι σημειώσεις και τα στοιχεία κατηγορίας των αντικειμένων, μαζί με τις τιμές που γράφεις στη σελίδα Αποτίμηση, αποθηκεύονται στη βάση Supabase. Την ανακαλείς όποτε θέλεις.', 'With your consent, the names, categories, amounts, notes and category details of items, and the prices you type on the Valuation page, are stored in the Supabase database. You can withdraw it at any time.'),
-    button(['Συμφωνώ με την αποθήκευση στο cloud', 'I agree to cloud storage'], run(async () => {
-      await rpc('set_consent', {p_purpose: 'cloud_storage', p_granted: true, p_policy_version: POLICY}); say(['Καταγράφηκε η συγκατάθεση.', 'Your consent was recorded.']); await render();
+    para('Όταν ενεργοποιήσεις τον συγχρονισμό, τα ονόματα, οι κατηγορίες, τα ποσά, οι σημειώσεις και τα στοιχεία κατηγορίας των αντικειμένων, μαζί με τις τιμές που γράφεις στη σελίδα Αποτίμηση, αποθηκεύονται στη βάση Supabase. Τον σταματάς όποτε θέλεις.', 'When you turn on sync, the names, categories, amounts, notes and category details of items, and the prices you type on the Valuation page, are stored in the Supabase database. You can stop it at any time.'),
+    button(['Ενεργοποίηση συγχρονισμού', 'Turn on sync'], run(async () => {
+      await rpc('set_consent', {p_purpose: 'cloud_storage', p_granted: true, p_policy_version: POLICY}); say(['Ο συγχρονισμός ενεργοποιήθηκε.', 'Sync is on.']); await render();
     }), 'primary'));
   if (!m.userId) return card(['Μεταφορά της τοπικής συλλογής', 'Move the local collection'],
     para(`Στη συσκευή υπάρχουν ${n} αντικείμενα. Πριν από το πρώτο ανέβασμα κρατάω αντίγραφο στη συσκευή. Τα τοπικά δεδομένα δεν διαγράφονται.`, `The device holds ${n} items. A copy is kept on the device before the first upload. Local data is not deleted.`),
@@ -143,8 +145,11 @@ function syncCard(consented) {
     para(`Αντικείμενα στη συσκευή: ${n}. Τελευταίος συγχρονισμός: ${m.lastSync ? new Date(m.lastSync).toLocaleString('el-GR') : 'ποτέ'}.`, `Items on the device: ${n}. Last sync: ${m.lastSync ? new Date(m.lastSync).toLocaleString('en-GB') : 'never'}.`),
     el('div', {className: 'actions'}, button(['Συγχρονισμός τώρα', 'Sync now'], run(() => syncNow()), 'primary'),
       localStorage.getItem(BACKUP) ? button(['Λήψη αντιγράφου πριν τη μεταφορά', 'Download the copy made before the move'], run(() => download('coinvault-before-sync.json', localStorage.getItem(BACKUP)))) : null,
-      button(['Διακοπή συγκατάθεσης', 'Withdraw consent'], run(async () => {
-        await rpc('set_consent', {p_purpose: 'cloud_storage', p_granted: false, p_policy_version: POLICY}); say(['Ο συγχρονισμός σταμάτησε. Τα δεδομένα στο cloud δεν διαγράφηκαν.', 'Sync stopped. The data in the cloud was not deleted.']); await render();
+      button(['Διακοπή συγχρονισμού', 'Stop sync'], run(async () => {
+        await rpc('set_consent', {p_purpose: 'cloud_storage', p_granted: false, p_policy_version: POLICY}); say(['Ο συγχρονισμός σταμάτησε.', 'Sync stopped.']);
+        root.replaceChildren(card(['Τι θα γίνει με το αντίγραφο στο cloud;', 'What happens to the cloud copy?'],
+          para('Η συλλογή στη συσκευή μένει σε κάθε περίπτωση.', 'The collection on the device stays in any case.'),
+          el('div', {className: 'actions'}, button(['Να μείνει στο cloud', 'Keep it in the cloud'], run(render)), button(['Να διαγραφεί από το cloud', 'Delete it from the cloud'], run(deleteCloud), 'danger'))));
       }))));
 }
 
@@ -174,23 +179,21 @@ function securityCard() {
   return card(['Ασφάλεια', 'Security'], form, mfa, box);
 }
 
-function privacyCard(profile, marketing) {
+async function deleteCloud() {
+  if (!confirm(L('Να διαγραφεί η συλλογή από το cloud, μαζί με τις φωτογραφίες της; Η τοπική συλλογή και όσα αρχεία φωτογραφιών έχει αυτή η συσκευή μένουν.', 'Delete the collection from the cloud, with its photos? The local collection and the photo files on this device stay.'))) return;
+  await rpc('delete_my_cloud_vault'); if (FEATURES.media) { photos.sweep().catch(() => {}); await photos.unlink(); } localStorage.removeItem(META); say(['Το αντίγραφο στο cloud διαγράφηκε.', 'The cloud copy was deleted.']); await render();
+}
+
+function privacyCard(profile) {
   const [nameLabel, name] = field(['Όνομα εμφάνισης', 'Display name'], {maxLength: 80, value: profile.display_name});
-  const [mLabel, box] = field(['Θέλω ενημερώσεις με email (προαιρετικό)', 'I want email updates (optional)'], {type: 'checkbox', checked: marketing});
-  box.addEventListener('change', run(async () => {
-    await rpc('set_consent', {p_purpose: 'marketing_email', p_granted: box.checked, p_policy_version: POLICY}); say(['Η επιλογή αποθηκεύτηκε.', 'Your choice was saved.']);
-  }));
   const [dLabel, confirmText] = field(['Για διαγραφή λογαριασμού γράψε DELETE', 'To delete the account type DELETE'], {autocomplete: 'off'});
-  return card(['Δεδομένα και συγκατάθεση', 'Data and consent'],
+  return card(['Τα δεδομένα σου', 'Your data'],
     nameLabel, button(['Αποθήκευση ονόματος', 'Save name'], run(async () => {
       await updateProfile(session().user.id, {display_name: name.value}); say(['Αποθηκεύτηκε.', 'Saved.']);
-    })), mLabel,
+    })),
     el('div', {className: 'actions'},
       button(['Εξαγωγή όλων των δεδομένων λογαριασμού', 'Export all account data'], run(async () => download('coinvault-account.json', JSON.stringify(await rpc('export_my_data'), null, 2)))),
-      button(['Διαγραφή του αντιγράφου στο cloud', 'Delete the cloud copy'], run(async () => {
-        if (!confirm(L('Να διαγραφεί η συλλογή από το cloud, μαζί με τις φωτογραφίες της; Η τοπική συλλογή και όσα αρχεία φωτογραφιών έχει αυτή η συσκευή μένουν.', 'Delete the collection from the cloud, with its photos? The local collection and the photo files on this device stay.'))) return;
-        await rpc('delete_my_cloud_vault'); if (FEATURES.media) { photos.sweep().catch(() => {}); await photos.unlink(); } localStorage.removeItem(META); say(['Το αντίγραφο στο cloud διαγράφηκε.', 'The cloud copy was deleted.']); await render();
-      }), 'danger')),
+      button(['Διαγραφή του αντιγράφου στο cloud', 'Delete the cloud copy'], run(deleteCloud), 'danger')),
     dLabel, button(['Διαγραφή λογαριασμού', 'Delete account'], run(async () => {
       if (confirmText.value !== 'DELETE') { say(['Γράψε DELETE για επιβεβαίωση.', 'Type DELETE to confirm.']); return; }
       await rpc('delete_my_account', {p_confirm: 'DELETE'});
@@ -198,6 +201,20 @@ function privacyCard(profile, marketing) {
       localStorage.removeItem(AUTH); localStorage.removeItem(META); localStorage.removeItem(BACKUP);
       say(['Ο λογαριασμός διαγράφηκε. Η τοπική συλλογή μένει σε αυτή τη συσκευή.', 'The account was deleted. The local collection stays on this device.']); await render();
     }), 'danger'));
+}
+
+// A suspended member still exports or deletes everything.
+const suspendedCard = (profile, info) => card(['Ο λογαριασμός είναι σε αναστολή', 'The account is suspended'],
+  span(['Λόγος: ', 'Reason: ']), el('p', {textContent: profile.suspended_reason || '-'}),
+  para(`Η συλλογή στη συσκευή δουλεύει κανονικά και κάνεις ακόμα εξαγωγή. Για να το ξαναδούμε, γράψε ${info ? 'στο ' + info.contact : 'στον διαχειριστή'}.`, `The collection on the device works normally and you can still export. To ask for a review, write to ${info ? info.contact : 'the administrator'}.`));
+
+// The person accepted earlier terms. This page shows only export, deletion and sign-out until they accept the new ones.
+function newTermsCard() {
+  return card(['Οι όροι άλλαξαν', 'The terms have changed'],
+    para('Διάβασε τους νέους όρους. Αν δεν συμφωνείς, κάνε εξαγωγή των δεδομένων σου και διαγραφή του λογαριασμού από την παρακάτω κάρτα.', 'Read the new terms. If you do not agree, export your data and delete the account with the card below.'),
+    el('form', {onsubmit: run(async e => {
+      e.preventDefault(); await rpc('set_consent', {p_purpose: 'terms', p_granted: true, p_policy_version: TERMS_VERSION}); say(['Η αποδοχή καταγράφηκε.', 'Your acceptance was recorded.']); await render();
+    })}, ...consentTicks(), el('button', {type: 'submit', className: 'primary'}, span(['Αποδοχή των νέων όρων', 'Accept the new terms']))));
 }
 
 async function leave() {
@@ -246,7 +263,7 @@ function acceptCard(token, email) {
     try { await access({action: 'accept', token, adult: true, terms: TERMS_VERSION, password: password.value}); } finally { send.disabled = false; }
     history.replaceState(null, '', location.pathname);
     say(['Ο λογαριασμός δημιουργήθηκε. Συνδέσου με τον κωδικό σου.', 'The account was created. Sign in with your password.']); root.replaceChildren(...signedOut(email));
-  })}, el('input', {type: 'email', value: email, readOnly: true, autocomplete: 'username', ariaLabel: 'Email'}), label, ...consentTicks(), send);
+  })}, el('input', {type: 'email', value: email, readOnly: true, autocomplete: 'username', ariaLabel: 'Email'}), label, noBackups(), ...consentTicks(), send);
   return card(['Πρόσκληση στο CollectVista 360', 'Invitation to CollectVista 360'],
     para('Η πρόσκληση ισχύει για το παρακάτω email. Αν δεν είναι δικό σου, κλείσε τη σελίδα.', 'The invitation is for the email below. If it is not yours, close the page.'), form);
 }
@@ -293,9 +310,12 @@ async function render() {
   try {
     // Tables answer an ended session or a missing second factor with an empty list. This call answers with the reason.
     const [consents, profiles] = await Promise.all([
-      select('consents?select=purpose,granted&order=id.desc'), select('profiles?select=display_name'), rpc('my_credits')]);
+      select('consents?select=purpose,granted,policy_version&order=id.desc'), select('profiles?select=display_name,suspended,suspended_reason'), rpc('my_credits')]);
+    const info = await serviceInfo().catch(() => null), terms = consents.find(c => c.purpose === 'terms');
     const current = p => consents.find(c => c.purpose === p)?.granted === true;
-    show([...local(), syncCard(current('cloud_storage')), freeCard(), FEATURES.media && current('cloud_storage') && meta().userId === s.user.id ? photoCard() : null, securityCard(), privacyCard(profiles[0], current('marketing_email'))]);
+    const top = [head, info?.notice_el ? card(['Ανακοίνωση', 'Notice'], para(info.notice_el, info.notice_en)) : null, profiles[0].suspended ? suspendedCard(profiles[0], info) : null];
+    if (terms && terms.policy_version !== TERMS_VERSION) return show([...top, newTermsCard(), privacyCard(profiles[0])]);
+    show([...top, ...local().slice(1), syncCard(current('cloud_storage')), freeCard(), FEATURES.media && current('cloud_storage') && meta().userId === s.user.id ? photoCard() : null, securityCard(), privacyCard(profiles[0])]);
   } catch (e) {
     // The second factor was added on another device after this one signed in.
     if (e.code === 'mfa_required' && !needsMfa()) {

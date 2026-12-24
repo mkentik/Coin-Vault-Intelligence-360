@@ -32,9 +32,15 @@ class Site(unittest.TestCase):
                     self.assertTrue(f.exists(),url)
         for url in ['https://www.facebook.com/share/g/1CVeZWr61K/','https://www.tiktok.com/@captain_collector.gr?_r=1&_t=ZS-9CRKBN9wcWy','https://www.instagram.com/captain_collector.gr?jplx=bjVwa25odDZjc2Ny','https://mkentik.gumroad.com/l/xrpzu']:
             self.assertIn(url,all_links)
+    def test_legal_pages(self):
+        for name in ('terms','privacy-policy'):
+            page=ROOT/name/'index.html'
+            if not page.exists():continue
+            text=page.read_text();self.assertIn('/assets/legal.js',text);self.assertIn('[ονοματεπώνυμο]',text)
+            self.assertNotIn('Ενημερώσεις με email',text)
     def test_precache(self):
         m=re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text())
-        paths=json.loads(m.group(1));self.assertEqual(len(paths),78+EXTRA);self.assertIn('/assets/import-csv.mjs',paths);self.assertIn('/assets/import-ui.mjs',paths)
+        paths=json.loads(m.group(1));self.assertEqual(len(paths),80+EXTRA);self.assertIn('/assets/import-csv.mjs',paths);self.assertIn('/assets/import-ui.mjs',paths)
         class Quiet(SimpleHTTPRequestHandler):
             def log_message(self,*args):pass
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))

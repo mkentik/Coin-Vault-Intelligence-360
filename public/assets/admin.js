@@ -1,4 +1,4 @@
-import {configured, session, needsMfa, rpc, verifyTotp, authSettings, message} from './cloud.mjs';
+import {configured, session, needsMfa, rpc, verifyTotp, authSettings, serviceInfo, message} from './cloud.mjs';
 import {el, span, button, card, field, announce} from './ui.mjs';
 import {L, put, translate} from './i18n.mjs';
 import {aiSections} from './admin-ai.js';
@@ -6,6 +6,7 @@ import {sourcesSection} from './admin-sources.js';
 import {marketSection} from './admin-market.js';
 import {mediaSection} from './admin-media.js';
 import {invitesSection, resetLink} from './admin-invites.js';
+import {serviceSection} from './admin-service.js';
 import {FEATURES} from './config.mjs';
 
 const root = document.getElementById('admin');
@@ -19,10 +20,14 @@ function row(u) {
   return el('article', {className: 'card'}, el('h3', {textContent: u.email}),
     span([`Αντικείμενα: ${u.item_count}${u.suspended ? ' · Σε αναστολή' : ''}`, `Items: ${u.item_count}${u.suspended ? ' · Suspended' : ''}`], 'p'),
     el('div', {className: 'actions'},
-      button(u.suspended ? ['Άρση αναστολής', 'Lift suspension'] : ['Αναστολή', 'Suspend'], run(async () => {
-        if (!confirm((u.suspended ? L('Άρση αναστολής για ', 'Lift the suspension of ') : L('Αναστολή για ', 'Suspend ')) + u.email + L(';', '?'))) return;
-        await rpc('admin_set_suspended', {p_user: u.id, p_suspended: !u.suspended}); await render();
-      }), u.suspended ? '' : 'danger'),
+      u.suspended ? button(['Άρση αναστολής', 'Lift suspension'], run(async () => {
+        if (!confirm(L('Άρση αναστολής για ', 'Lift the suspension of ') + u.email + L(';', '?'))) return;
+        await rpc('admin_set_suspended', {p_user: u.id, p_suspended: false}); await render();
+      })) : button(['Αναστολή', 'Suspend'], () => {
+        const [label, reason] = field(['Λόγος αναστολής (τον διαβάζει το μέλος)', 'Reason of the suspension (the member reads it)'], {required: true, minLength: 5, maxLength: 500});
+        box.replaceChildren(el('form', {className: 'stack', onsubmit: run(async e => { e.preventDefault(); await rpc('admin_set_suspended', {p_user: u.id, p_suspended: true, p_reason: reason.value}); await render(); })},
+          label, el('button', {type: 'submit', className: 'danger'}, span(['Επιβεβαίωση αναστολής', 'Confirm the suspension'])))); reason.focus();
+      }, 'danger'),
       FEATURES.invites && u.id !== session()?.user.id ? button(['Σύνδεσμος για νέο κωδικό', 'Link for a new password'], run(async () => { const made = await resetLink(u, {say}); if (made) box.replaceChildren(made); })) : null), box);
 }
 
@@ -35,7 +40,7 @@ async function render() {
       label, el('button', {type: 'submit'}, span(['Επιβεβαίωση', 'Confirm'])))));
   }
   try {
-    const [users, log, settings, ai, sources, market, media, community, invites] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings(), FEATURES.ai ? rpc('admin_ai_dashboard') : null, rpc('admin_sources'), FEATURES.market ? rpc('admin_market') : null, FEATURES.media ? rpc('admin_media') : null, FEATURES.media ? rpc('admin_community') : null, FEATURES.invites ? rpc('admin_invitations') : null]);
+    const [users, log, settings, ai, sources, market, media, community, invites, info] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings(), FEATURES.ai ? rpc('admin_ai_dashboard') : null, rpc('admin_sources'), FEATURES.market ? rpc('admin_market') : null, FEATURES.media ? rpc('admin_media') : null, FEATURES.media ? rpc('admin_community') : null, FEATURES.invites ? rpc('admin_invitations') : null, serviceInfo()]);
     const pictures = FEATURES.media && market?.listings.length ? await rpc('media_listings', {p_listings: market.listings.slice(0, 300).map(l => l.id)}) : [];
     const emails = new Map(users.map(u => [u.id, u.email]));
     root.replaceChildren(
@@ -47,6 +52,7 @@ async function render() {
       ...(FEATURES.media ? [mediaSection(media, community, emails, {run, say, render})] : []),
       ...(FEATURES.ai ? aiSections(ai, {run, say, render}) : []),
       sourcesSection(sources, {run, say, render}),
+      serviceSection(info, {run, say, render}),
       el('div', {className: 'grid'}, ...users.map(row)),
       card(['Ιστορικό ενεργειών', 'Action log'], el('ul', {}, ...log.map(l => span(when(l.at).map(at => `${at} · ${l.action} · ${emails.get(l.target_id) ?? l.target_id ?? '-'}`), 'li')))));
     translate(root); // labels of the rows built above

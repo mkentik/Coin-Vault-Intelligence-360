@@ -122,3 +122,78 @@ run('a build without invitations ignores the links', async () => {
   const page = await device('plain'); await page.go('/account/#invite=' + 'a'.repeat(64)); await card(page, 'Σύνδεση').waitFor();
   assert.equal(await page.getByText('προσωπική πρόσκληση').count(), 0);
 });
+
+// ---------- what the terms promise ----------
+const noScroll = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+const shot = async (node, name) => { if (process.env.SHOTS) await node.screenshot({path: `${process.env.SHOTS}/${name}.png`}); };
+const statusOf = email => sql(`select suspended from public.profiles p join auth.users u using (id) where email = '${email}'`);
+
+run('the details of the person responsible and a notice: typed once, shown on the legal pages and to the members', async () => {
+  sql('delete from access.service');
+  try {
+    const owner = await adminPage(), reader = await device('open'); await owner.setViewportSize({width: 375, height: 740}); await reader.setViewportSize({width: 375, height: 740});
+    await reader.go('/terms/'); await reader.getByText('[ονοματεπώνυμο]').waitFor();
+    const c = card(owner, 'Στοιχεία υπευθύνου και ανακοίνωση'); await c.getByText('Μην προσκαλέσεις πραγματικά μέλη.').waitFor();
+    const typed = {'Ονοματεπώνυμο': '<b>Δοκιμή</b> $& Όνομα', 'Ταχυδρομική διεύθυνση': 'Οδός Δοκιμής 1', 'Email επικοινωνίας': 'help@example.test', 'Email για θέματα δεδομένων': 'data@example.test',
+      'Ανακοίνωση στα μέλη, ελληνικά (προαιρετικό)': 'Δοκιμαστική ανακοίνωση', 'Ανακοίνωση στα μέλη, αγγλικά (προαιρετικό)': 'Test notice'};
+    for (const [label, value] of Object.entries(typed)) await c.getByLabel(label, {exact: true}).fill(value);
+    await c.getByRole('button', {name: 'Αποθήκευση και δημοσίευση'}).click(); await owner.getByText('Φαίνεται ήδη στις σελίδες.').waitFor();
+    await c.getByText('Μην προσκαλέσεις πραγματικά μέλη.').waitFor({state: 'detached'}); await noScroll(owner); await shot(card(owner, 'Στοιχεία υπευθύνου και ανακοίνωση'), 'service');
+    for (const [path, mail] of [['/terms/', 'help@example.test'], ['/privacy-policy/', 'data@example.test']]) {
+      await reader.go(path); await reader.getByText('<b>Δοκιμή</b> $& Όνομα, Οδός Δοκιμής 1, ' + mail).waitFor(); await noScroll(reader);
+      await shot(reader, path.replaceAll('/', ''));
+      assert.doesNotMatch(await reader.locator('main').innerText(), /\[/, 'no bracket is left');
+      await reader.evaluate(() => localStorage.setItem('cv-lang', 'en')); await reader.reload(); await reader.getByText('Οδός Δοκιμής 1, ' + mail).waitFor();
+      assert.doesNotMatch(await reader.locator('main').innerText(), /\[/); await reader.evaluate(() => localStorage.removeItem('cv-lang'));
+    }
+    const user = await createUser('reader'), member = await device('open'); await member.go('/account/'); await signInOn(member, user.email);
+    await card(member, 'Ανακοίνωση').getByText('Δοκιμαστική ανακοίνωση').waitFor();
+  } finally { sql('delete from access.service'); }
+});
+
+run('a suspension needs a reason and the member reads it', async () => {
+  const user = await createUser('stopped'), owner = await adminPage(), row = owner.locator('article.card').filter({hasText: user.email});
+  await row.getByRole('button', {name: 'Αναστολή', exact: true}).click(); await row.getByRole('button', {name: 'Επιβεβαίωση αναστολής'}).click();
+  assert.equal(statusOf(user.email), 'f', 'nothing happens without a reason');
+  await row.getByLabel(/^Λόγος αναστολής/).fill('Δοκιμαστικός λόγος'); await row.getByRole('button', {name: 'Επιβεβαίωση αναστολής'}).click();
+  await row.getByRole('button', {name: 'Άρση αναστολής'}).waitFor();
+  const member = await device('open'); await member.setViewportSize({width: 375, height: 740}); await member.go('/account/'); await signInOn(member, user.email);
+  const c = card(member, 'Ο λογαριασμός είναι σε αναστολή'); await c.getByText('Δοκιμαστικός λόγος').waitFor(); await shot(c, 'suspended');
+  await button(member, 'Εξαγωγή όλων των δεδομένων λογαριασμού').waitFor();
+  await row.getByRole('button', {name: 'Άρση αναστολής'}).click(); await row.getByRole('button', {name: 'Αναστολή', exact: true}).waitFor();
+  await member.reload(); await card(member, 'Ασφάλεια').waitFor(); assert.equal(await c.count(), 0);
+});
+
+run('new terms: the member accepts them again before the rest of the page opens', async () => {
+  const user = await createUser('terms'); sql(`insert into public.consents (user_id, purpose, granted, policy_version) values ('${user.id}', 'terms', true, 'older')`);
+  const page = await device('open'); await page.setViewportSize({width: 375, height: 740}); await page.go('/account/'); await signInOn(page, user.email);
+  const c = card(page, 'Οι όροι άλλαξαν'); await c.waitFor(); await shot(c, 'new-terms');
+  assert.equal(await card(page, 'Συγχρονισμός').count(), 0); await button(page, 'Διαγραφή λογαριασμού').waitFor();
+  await button(page, 'Αποδοχή των νέων όρων').click();
+  const versions = () => sql(`select string_agg(policy_version, ',' order by id) from public.consents where user_id = '${user.id}' and purpose = 'terms'`);
+  assert.equal(versions(), 'older', 'nothing without the two ticks');
+  for (const i of [0, 1]) await c.getByRole('checkbox').nth(i).check(); await button(page, 'Αποδοχή των νέων όρων').click();
+  await button(page, 'Ενεργοποίηση συγχρονισμού').waitFor(); assert.match(versions(), /^older,terms-/);
+  await page.reload(); await card(page, 'Ασφάλεια').waitFor(); assert.equal(await c.count(), 0);
+});
+
+run('stopping sync: the member chooses what happens to the cloud copy, the device keeps its items', async () => {
+  const user = await createUser('stopsync'), page = await device('open'); await page.setViewportSize({width: 375, height: 740});
+  await page.go('/app/'); const form = page.locator('#item-form'); await form.getByLabel('Όνομα').fill('Νόμισμα δοκιμής'); await form.getByRole('button', {name: 'Αποθήκευση'}).click();
+  await page.getByText('Νόμισμα δοκιμής').first().waitFor();
+  await page.go('/account/'); await signInOn(page, user.email); await button(page, 'Ενεργοποίηση συγχρονισμού').click();
+  assert.equal(await page.getByText('ενημερώσεις με email').count(), 0);
+  await button(page, 'Σύνδεση και συγχρονισμός').click(); await says(page, 'Ο συγχρονισμός ολοκληρώθηκε');
+  const inCloud = () => sql(`select count(*) from public.vault_items where user_id = '${user.id}'`), onDevice = () => page.evaluate(() => Object.values(localStorage).filter(v => v.includes('Νόμισμα δοκιμής')).length);
+  assert.equal(inCloud(), '1');
+  await button(page, 'Διακοπή συγχρονισμού').click(); const c = card(page, 'Τι θα γίνει με το αντίγραφο στο cloud;'); await c.waitFor(); await shot(c, 'stop');
+  await button(page, 'Να μείνει στο cloud').click(); await button(page, 'Ενεργοποίηση συγχρονισμού').click(); assert.equal(inCloud(), '1');
+  await button(page, 'Διακοπή συγχρονισμού').click(); await button(page, 'Να διαγραφεί από το cloud').click(); await says(page, 'Το αντίγραφο στο cloud διαγράφηκε.');
+  assert.equal(inCloud(), '0'); assert.ok(await onDevice() > 0, 'the device keeps the item');
+});
+
+run('the invitation warns about backups before the acceptance', async () => {
+  const owner = await adminPage(), email = `warn-${Date.now()}@example.test`, c = card(owner, 'Προσκλήσεις'); await c.getByLabel('Email του μέλους').fill(email); await button(owner, 'Δημιουργία πρόσκλησης').click();
+  const link = new URL(await c.getByLabel('Προσωπικός σύνδεσμος').inputValue()), guest = await device('open'); await guest.setViewportSize({width: 375, height: 740}); await guest.go(link.pathname + link.hash);
+  const g = card(guest, 'Πρόσκληση στο CollectVista 360'); await g.getByText('δεν έχει καθημερινά αντίγραφα ασφαλείας').waitFor(); await shot(g, 'guest-warning');
+});

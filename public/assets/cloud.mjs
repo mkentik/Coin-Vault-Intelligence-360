@@ -111,6 +111,9 @@ export async function updateProfile(id, patch) {
   await request('/rest/v1/profiles?id=eq.' + encodeURIComponent(id), {method: 'PATCH', token: await token(), body: patch});
 }
 
+// Who is responsible for the service, and a notice for the members. Null until the administrator fills it in.
+export const serviceInfo = () => request('/rest/v1/rpc/service_info', {method: 'POST', body: {}});
+
 // ---------- forgotten password ----------
 export const requestPasswordReset = (email, backTo, captcha) =>
   request('/auth/v1/recover?redirect_to=' + encodeURIComponent(backTo), {method: 'POST', body: {email, ...proof(captcha)}});
@@ -181,7 +184,7 @@ export const MESSAGES = {
   'other-account': ['Η συσκευή έχει συλλογή άλλου λογαριασμού. Δεν στέλνεται τίποτα.', 'The device holds the collection of another account. Nothing is sent.'],
   'local-damaged': ['Τα τοπικά δεδομένα δεν διαβάζονται. Δεν στάλθηκε και δεν άλλαξε τίποτα.', 'The local data cannot be read. Nothing was sent and nothing changed.'],
   'confirm-deletes': ['Πολλές διαγραφές περιμένουν επιβεβαίωση στη σελίδα Λογαριασμός.', 'Many deletions are waiting for confirmation on the Account page.'],
-  consent_required: ['Δεν έχεις δώσει συγκατάθεση για αποθήκευση στο cloud.', 'You have not agreed to cloud storage.'],
+  consent_required: ['Ο συγχρονισμός με το cloud είναι κλειστός.', 'Cloud sync is off.'],
   account_suspended: ['Ο λογαριασμός είναι σε αναστολή. Μπορείς να κάνεις εξαγωγή των δεδομένων σου.', 'The account is suspended. You can export your data.'],
   item_limit: ['Ξεπερνιέται το όριο των 1000 αντικειμένων.', 'The limit of 1000 items is exceeded.'],
   invalid_credentials: ['Λάθος email ή κωδικός.', 'Wrong email or password.'],
@@ -194,7 +197,9 @@ export const MESSAGES = {
   same_password: ['Ο νέος κωδικός πρέπει να διαφέρει από τον παλιό.', 'The new password must differ from the old one.'],
   weak_password: ['Ο κωδικός είναι πολύ αδύναμος.', 'The password is too weak.'],
   mfa_verification_failed: ['Λάθος κωδικός 6 ψηφίων.', 'Wrong 6 digit code.'],
-  too_many_changes: ['Πάρα πολλές αλλαγές συγκατάθεσης. Επικοινώνησε με τον διαχειριστή.', 'Too many consent changes. Contact the administrator.'],
+  too_many_changes: ['Πάρα πολλές αλλαγές αυτής της επιλογής. Επικοινώνησε με τον διαχειριστή.', 'Too many changes of this choice. Contact the administrator.'],
+  reason_required: ['Γράψε τον λόγο της αναστολής, από 5 έως 500 χαρακτήρες.', 'Type the reason of the suspension, 5 to 500 characters.'],
+  invalid_details: ['Συμπλήρωσε όνομα, διεύθυνση και τα δύο email. Η ανακοίνωση πρέπει να έχει και ελληνικό και αγγλικό κείμενο.', 'Fill in the name, the address and both emails. The notice needs both a Greek and an English text.'],
   no_entitlement: ['Τα εργαλεία AI δεν είναι διαθέσιμα για τον λογαριασμό.', 'The AI tools are not available for the account.'],
   advanced_not_permitted: ['Το προηγμένο μοντέλο δεν είναι διαθέσιμο.', 'The advanced model is not available.'],
   request_in_flight: ['Ένα αίτημά σου τρέχει ήδη. Περίμενε να τελειώσει.', 'One of your requests is still running. Wait for it to finish.'],

@@ -76,7 +76,7 @@ async function login(page, user) {
 }
 async function connect(page, user) {
   await login(page, user);
-  const agree = button(page, 'Συμφωνώ με την αποθήκευση στο cloud');
+  const agree = button(page, 'Ενεργοποίηση συγχρονισμού');
   const linkButton = button(page, 'Σύνδεση και συγχρονισμός');
   await agree.or(linkButton).waitFor();
   if (await agree.isVisible()) await agree.click();
@@ -106,7 +106,7 @@ run('an existing local collection moves to the cloud without losing anything', a
   await go(page, '/app/'); await add(page, 'Παλιό νόμισμα'); await add(page, 'Δεύτερο');
   const beforeText = await stored(page);
   await login(page, user);
-  await button(page, 'Συμφωνώ με την αποθήκευση στο cloud').click();
+  await button(page, 'Ενεργοποίηση συγχρονισμού').click();
   await page.getByText('υπάρχουν 2 αντικείμενα').waitFor();
   assert.deepEqual(await cloud(user), [], 'nothing is uploaded before the user says so');
   await button(page, 'Σύνδεση και συγχρονισμός').click();
@@ -180,7 +180,7 @@ run('a second account on the same device cannot see or receive the first account
   await button(page, 'Σύνδεση').waitFor();
   page.removeAllListeners('dialog'); page.on('dialog', d => d.accept());
   await login(page, second);
-  await button(page, 'Συμφωνώ με την αποθήκευση στο cloud').or(page.getByText('συλλογή άλλου λογαριασμού')).first().waitFor();
+  await button(page, 'Ενεργοποίηση συγχρονισμού').or(page.getByText('συλλογή άλλου λογαριασμού')).first().waitFor();
   await page.getByText('συλλογή άλλου λογαριασμού').waitFor();
   await go(page, '/app/'); await statusHas(page, 'άλλου λογαριασμού', '#cloud-status');
   assert.deepEqual(await cloud(second), []);

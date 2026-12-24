@@ -137,7 +137,7 @@ async function member(plan = null) { const u = await createUser('media'); if (pl
 async function linked(user, options = ipad) { return linked2(await device(options), user); }
 async function linked2(page, user) {
   await login(page, user);
-  const agree = button(page, 'Συμφωνώ με την αποθήκευση στο cloud'), link = button(page, 'Σύνδεση και συγχρονισμός');
+  const agree = button(page, 'Ενεργοποίηση συγχρονισμού'), link = button(page, 'Σύνδεση και συγχρονισμός');
   await agree.or(link).waitFor(); if (await agree.isVisible()) await agree.click(); await link.click(); await button(page, 'Συγχρονισμός τώρα').waitFor(); return page;
 }
 
