@@ -1,5 +1,5 @@
 import {configured, session, needsMfa, signIn, signUp, authSettings, signOut, refreshUser, changePassword, enrollTotp, verifyTotp,
-  requestPasswordReset, recovery, rpc, select, updateProfile, sync, meta, saveMeta, localItems, writeLocal, message, POLICY, VAULT, META, AUTH, BACKUP} from './cloud.mjs';
+  requestPasswordReset, recovery, access, openReset, rpc, select, updateProfile, sync, meta, saveMeta, localItems, writeLocal, message, POLICY, VAULT, META, AUTH, BACKUP} from './cloud.mjs';
 import {encode} from './model.mjs';
 import {resolve} from './sync.mjs';
 import {el, span, button, card, field, download} from './ui.mjs';
@@ -21,7 +21,7 @@ const euro = (c, locale = 'el-GR') => new Intl.NumberFormat(locale, {style: 'cur
 const exportLocal = () => download('coinvault-backup.json', encode(localItems()));
 
 const PASSWORD_LENGTH = 12;
-function signedOut() {
+function signedOut(known = '') {
   const check = captcha();
   const [emailLabel, email] = field('Email', {type: 'email', required: true, autocomplete: 'username'});
   const [passLabel, password] = field(['Κωδικός', 'Password'], {type: 'password', required: true, autocomplete: 'current-password'});
@@ -29,26 +29,29 @@ function signedOut() {
     e.preventDefault(); say(['Σύνδεση…', 'Signing in…']);
     await signIn(email.value.trim(), password.value, await check.token()); say(''); await render();
   })}, emailLabel, passLabel, check.node, el('button', {type: 'submit', className: 'primary'}, span(['Σύνδεση', 'Sign in'])));
+  email.value = known;
   const forgot = button(['Ξέχασα τον κωδικό', 'I forgot my password'], run(async () => {
     if (!email.value.trim()) { say(['Γράψε πρώτα το email σου.', 'Type your email first.']); return; }
     await requestPasswordReset(email.value.trim(), location.origin + '/account/', await check.token());
     say(['Αν υπάρχει λογαριασμός με αυτό το email, θα λάβεις σύνδεσμο για νέο κωδικό.', 'If an account exists for this email, you will receive a link for a new password.']);
   }));
-  return [card(['Σύνδεση', 'Sign in'], form, forgot), signUpCard()];
+  return [card(['Σύνδεση', 'Sign in'], form, forgot, FEATURES.invites ? para('Αν δεν έρθει email, ζήτησε από τον διαχειριστή προσωπικό σύνδεσμο για νέο κωδικό.', 'If no email arrives, ask the administrator for a personal link for a new password.', {className: 'muted'}) : null), signUpCard()];
 }
+
+const tick = (...text) => { const box = el('input', {type: 'checkbox', required: true}); return el('label', {className: 'tick'}, box, el('span', {}, ...text)); };
+const page = (href, text) => put(el('a', {href, target: '_blank', rel: 'noopener'}), text);
+const consentTicks = () => [tick(span(['Είμαι τουλάχιστον 18 ετών.', 'I am at least 18 years old.'])),
+  tick(span(['Συμφωνώ με τους ', 'I agree to the ']), page('/terms/', ['όρους χρήσης', 'terms of use']), span(['. Διάβασα την ', '. I have read the ']), page('/privacy-policy/', ['πολιτική απορρήτου', 'privacy policy']), '.')];
 
 // The form opens only when this build allows it AND the server accepts registrations.
 function signUpCard() {
-  const note = para('Η εγγραφή είναι κλειστή. Τους λογαριασμούς τους δημιουργεί ο ιδιοκτήτης.', 'Sign-up is closed. The owner creates the accounts.', {className: 'note'});
+  const note = para(...(FEATURES.invites ? ['Η εγγραφή είναι κλειστή. Μπαίνεις μόνο με προσωπική πρόσκληση από τον διαχειριστή.', 'Sign-up is closed. You can join only with a personal invitation from the administrator.'] : ['Η εγγραφή είναι κλειστή. Τους λογαριασμούς τους δημιουργεί ο ιδιοκτήτης.', 'Sign-up is closed. The owner creates the accounts.']), {className: 'note'});
   const [emailLabel, email] = field('Email', {type: 'email', required: true, autocomplete: 'email'});
   const [passLabel, password] = field([`Κωδικός (τουλάχιστον ${PASSWORD_LENGTH} χαρακτήρες)`, `Password (at least ${PASSWORD_LENGTH} characters)`], {type: 'password', minLength: PASSWORD_LENGTH, required: true, autocomplete: 'new-password'});
-  const tick = (...text) => { const box = el('input', {type: 'checkbox', required: true}); return el('label', {className: 'tick'}, box, el('span', {}, ...text)); };
-  const page = (href, text) => put(el('a', {href, target: '_blank', rel: 'noopener'}), text);
   const slot = el('div');
   let check = {token: async () => undefined};
   const fields = el('fieldset', {disabled: true}, emailLabel, passLabel,
-    tick(span(['Είμαι τουλάχιστον 18 ετών.', 'I am at least 18 years old.'])),
-    tick(span(['Συμφωνώ με τους ', 'I agree to the ']), page('/terms/', ['όρους χρήσης', 'terms of use']), span(['. Διάβασα την ', '. I have read the ']), page('/privacy-policy/', ['πολιτική απορρήτου', 'privacy policy']), '.'),
+    ...consentTicks(),
     slot, el('button', {type: 'submit'}, span(['Δημιουργία λογαριασμού', 'Create account'])));
   const form = el('form', {onsubmit: run(async e => {
     e.preventDefault(); say(['Αποστολή…', 'Sending…']);
@@ -212,7 +215,7 @@ async function leave() {
   await signOut();
   if (FEATURES.media) await (keep ? photos.hide(user) : photos.forget()); // nothing stays visible after signing out
   if (remove) { localStorage.removeItem(VAULT); localStorage.removeItem(META); localStorage.removeItem(BACKUP); }
-  say(['Αποσυνδέθηκες.', 'You signed out.']); await render();
+  say(['Αποσυνδέθηκες.', 'You signed out.']); await start();
 }
 
 if (FEATURES.media) sendNew(say, () => say(['Η φωτογραφία ανέβηκε.', 'The photo was uploaded.']));
@@ -234,12 +237,40 @@ function resetCard(r) {
   return card(['Νέος κωδικός', 'New password'], el('p', {textContent: r.email}), form);
 }
 
+// A personal link. Opening it changes nothing: it is used up only when the person presses the button.
+function acceptCard(token, email) {
+  const [label, password] = field([`Κωδικός (τουλάχιστον ${PASSWORD_LENGTH} χαρακτήρες)`, `Password (at least ${PASSWORD_LENGTH} characters)`], {type: 'password', minLength: PASSWORD_LENGTH, required: true, autocomplete: 'new-password'});
+  const send = el('button', {type: 'submit', className: 'primary'}, span(['Αποδοχή και δημιουργία λογαριασμού', 'Accept and create the account']));
+  const form = el('form', {onsubmit: run(async e => {
+    e.preventDefault(); say(['Αποστολή…', 'Sending…']); send.disabled = true;
+    try { await access({action: 'accept', token, adult: true, terms: TERMS_VERSION, password: password.value}); } finally { send.disabled = false; }
+    history.replaceState(null, '', location.pathname);
+    say(['Ο λογαριασμός δημιουργήθηκε. Συνδέσου με τον κωδικό σου.', 'The account was created. Sign in with your password.']); root.replaceChildren(...signedOut(email));
+  })}, el('input', {type: 'email', value: email, readOnly: true, autocomplete: 'username', ariaLabel: 'Email'}), label, ...consentTicks(), send);
+  return card(['Πρόσκληση στο CollectVista 360', 'Invitation to CollectVista 360'],
+    para('Η πρόσκληση ισχύει για το παρακάτω email. Αν δεν είναι δικό σου, κλείσε τη σελίδα.', 'The invitation is for the email below. If it is not yours, close the page.'), form);
+}
+async function personalLink(kind, token) {
+  if (session()) { say(['Άνοιξες προσωπικό σύνδεσμο, αλλά είσαι ήδη σε λογαριασμό. Αποσυνδέσου για να συνεχίσεις.', 'You opened a personal link, but you are already signed in. Sign out to continue.']); return render(); }
+  const found = await access({action: 'look', token});
+  if (found.kind !== kind) throw new Error('link_invalid');
+  say('');
+  if (kind === 'invite') return root.replaceChildren(acceptCard(token, found.email));
+  root.replaceChildren(card(['Νέος κωδικός', 'New password'], el('p', {textContent: found.email}),
+    para('Ο σύνδεσμος λειτουργεί μία φορά. Πάτησε το κουμπί όταν είσαι έτοιμος να γράψεις νέο κωδικό.', 'The link works once. Press the button when you are ready to type a new password.'),
+    button(['Συνέχεια', 'Continue'], run(async () => { const r = await openReset(token); history.replaceState(null, '', location.pathname); say(''); root.replaceChildren(resetCard(r)); }), 'primary')));
+}
+
 // Coming back from the reset email: read the token, then take it out of the address bar.
 async function start() {
   const hash = new URLSearchParams(location.hash.slice(1));
   const recovering = hash.get('type') === 'recovery' && hash.get('access_token');
   const confirmed = hash.get('type') === 'signup' && hash.get('access_token');
   const failed = hash.get('error_code');
+  const kind = ['invite', 'reset'].find(k => hash.get(k));
+  if (configured && FEATURES.invites && kind) {
+    try { return await personalLink(kind, hash.get(kind)); } catch (e) { await render(); return fail(e); }
+  }
   if (!configured || (!recovering && !confirmed && !failed)) return render();
   history.replaceState(null, '', location.pathname);
   if (recovering) {

@@ -115,6 +115,13 @@ export async function updateProfile(id, patch) {
 export const requestPasswordReset = (email, backTo, captcha) =>
   request('/auth/v1/recover?redirect_to=' + encodeURIComponent(backTo), {method: 'POST', body: {email, ...proof(captcha)}});
 
+// ---------- personal links from the administrator ----------
+export const access = body => request('/functions/v1/access', {method: 'POST', body});
+export async function openReset(token) {
+  const {hash} = await access({action: 'reset', token});
+  return recovery((await request('/auth/v1/verify', {method: 'POST', body: {type: 'recovery', token_hash: hash}})).access_token);
+}
+
 // The email link returns here with a short-lived token. It stays in memory and never becomes a sign-in.
 export async function recovery(accessToken) {
   let t = accessToken;
@@ -196,6 +203,13 @@ export const MESSAGES = {
   provider_timeout: ['Η υπηρεσία AI άργησε πολύ. Δεν χρεώθηκε τίποτα.', 'The AI service took too long. Nothing was charged.'],
   engine_unavailable: ['Ο έλεγχος κόστους δεν απαντά. Δεν έγινε κανένα αίτημα.', 'Cost control is not answering. No request was made.'],
   community_full: ['Οι θέσεις της πιλοτικής λειτουργίας συμπληρώθηκαν.', 'The places of the pilot are taken.'],
+  link_invalid: ['Ο σύνδεσμος δεν ισχύει: έληξε, ακυρώθηκε ή χρησιμοποιήθηκε. Ζήτησε νέο από τον διαχειριστή.', 'The link is not valid: it expired, was cancelled or was used. Ask the administrator for a new one.'],
+  already_member: ['Υπάρχει ήδη λογαριασμός με αυτό το email.', 'An account with this email already exists.'],
+  invalid_email: ['Το email δεν είναι έγκυρο.', 'The email is not valid.'],
+  not_for_admin: ['Δεν δίνεται σύνδεσμος για λογαριασμό διαχειριστή. Άλλαξε τον κωδικό σου από τη σελίδα Λογαριασμός.', 'No link is given for an administrator account. Change your password on the Account page.'],
+  long_password: ['Ο κωδικός είναι πολύ μεγάλος. Δοκίμασε έως 36 χαρακτήρες.', 'The password is too long. Try up to 36 characters.'],
+  terms_required: ['Πρέπει να επιβεβαιώσεις την ηλικία και να συμφωνήσεις με τους όρους.', 'You must confirm your age and agree to the terms.'],
+  service_unavailable: ['Ο διακομιστής δεν απαντά. Ο σύνδεσμος ισχύει ακόμα. Δοκίμασε ξανά σε δύο λεπτά.', 'The server is not answering. The link is still valid. Try again in two minutes.'],
   signup_disabled: ['Η εγγραφή είναι κλειστή.', 'Sign-up is closed.'],
   'Signups not allowed for this instance': ['Η εγγραφή είναι κλειστή.', 'Sign-up is closed.'],
   captcha_failed: ['Ο έλεγχος για αυτόματα προγράμματα δεν ολοκληρώθηκε. Δοκίμασε ξανά.', 'The check for automated programs was not completed. Try again.'],
