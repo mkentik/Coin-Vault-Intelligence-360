@@ -46,7 +46,7 @@ class Site(unittest.TestCase):
             self.assertNotIn('Ενημερώσεις με email',text)
     def test_precache(self):
         m=re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text())
-        paths=json.loads(m.group(1));self.assertEqual(len(paths),80+EXTRA);self.assertIn('/assets/import-csv.mjs',paths);self.assertIn('/assets/import-ui.mjs',paths)
+        paths=json.loads(m.group(1));self.assertEqual(len(paths),81+EXTRA);self.assertIn('/assets/import-csv.mjs',paths);self.assertIn('/assets/import-ui.mjs',paths)
         class Quiet(SimpleHTTPRequestHandler):
             def log_message(self,*args):pass
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))

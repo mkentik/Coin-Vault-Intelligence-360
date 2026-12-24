@@ -295,6 +295,20 @@ run('a bar with its details reaches a second device; a difference only in detail
   assert.deepEqual(item.details, {metal: 'rhodium', serial: 'FROM-B', bar_type: 'art'});
 });
 
+run('a sale with its purchase details reaches a second device, a backup and the conflict page', async () => {
+  const user = await createUser('sale'), a = await device(), b = await device(), f = page => page.locator('#item-form');
+  const details = {tags: 'δώρο', status: 'sold', quantity: 2, bought_on: '2024-05-06', buy_costs: 5, sold_price: 180.5};
+  await go(a, '/app/'); await f(a).getByText('Αγορά, ποσότητα και ετικέτες').click(); await f(a).getByLabel('Λίστα').selectOption('sold');
+  for (const k of ['tags', 'quantity', 'bought_on', 'buy_costs', 'sold_price']) await f(a).locator(`[name=${k}]`).fill(String(details[k]));
+  await add(a, 'Λίρα'); await connect(a, user); await connect(b, user);
+  await go(b, '/app/'); await b.locator('#filter-state').selectOption('sold'); await b.locator('#items article', {hasText: '180,50'}).getByText('6/5/2024').waitFor(); assert.deepEqual(JSON.parse(await stored(b)).items[0].details, details);
+  const file = b.waitForEvent('download'); await button(b, 'Εξαγωγή JSON').click(); assert.deepEqual(JSON.parse(await readFile(await (await file).path(), 'utf8')).items[0].details, details);
+  await go(a, '/app/'); await a.context().setOffline(true); await b.context().setOffline(true);
+  for (const [page, price] of [[a, '190'], [b, '200']]) { await page.locator('#filter-state').selectOption('sold'); await page.locator('#items article').getByRole('button', {name: 'Επεξεργασία'}).click(); await f(page).locator('[name=sold_price]').fill(price); await f(page).getByRole('button', {name: 'Αποθήκευση'}).click(); }
+  await a.context().setOffline(false); await statusHas(a, 'Ο συγχρονισμός ολοκληρώθηκε', '#cloud-status'); await b.context().setOffline(false); await statusHas(b, 'συγκρούσεις περιμένουν', '#cloud-status');
+  await go(b, '/account/'); await b.getByText(/Σε αυτή τη συσκευή: .*Πουλήθηκε για \(€\): 200/).waitFor(); await b.getByText(/Στο cloud: .*Πουλήθηκε για \(€\): 190/).waitFor();
+});
+
 run('signed in, the account and admin pages have no Greek left in English', async () => {
   const boss = await createUser('boss-en'), page = await device();
   sql(`insert into public.user_roles(user_id, role) values ('${boss.id}', 'admin')`);

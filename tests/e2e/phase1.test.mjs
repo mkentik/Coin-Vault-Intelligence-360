@@ -141,6 +141,45 @@ test('add, edit, cancel, filter, delete and totals', () => withPage(async page =
   assert.deepEqual(await names(page), ['Γραμματόσημο'], 'data persists after reload');
 }));
 
+const plain = async (page, sel) => (await page.locator(sel).textContent()).replace(/\s/g, ' ');
+const choices = (page, sel) => page.locator(sel + ' option').allTextContents();
+const shoot = async (page, name) => { if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/${name}.png`, fullPage: true}); };
+
+test('purchase, sale, wish list, tags and the chart', () => withPage(async page => {
+  await page.setViewportSize({width: 375, height: 740}); await page.goto(site.origin + '/app/'); const f = page.locator('#item-form'), save = () => f.getByRole('button', {name: 'Αποθήκευση'}).click();
+  assert.equal(await page.locator('#chart-box').isVisible(), false); assert.equal(await page.locator('#sales').isVisible(), false);
+  await f.getByText('Αγορά, ποσότητα και ετικέτες').click();
+  await f.getByLabel('Ποσότητα').fill('3'); await f.getByLabel('Ημερομηνία αγοράς').fill('2024-05-06'); await f.getByLabel('Από πού αγοράστηκε').fill('Δημοπρασία'); await f.getByLabel('Μεταφορικά και προμήθεια αγοράς').fill('10'); await f.getByLabel('Ετικέτες').fill('ασήμι, δώρο');
+  assert.match(await plain(page, '#item-gain'), /-10,00/); await add(page, 'Δραχμή', {cost: '100', value: '150'});
+  assert.match(await plain(page, '#cost'), /110,00/); const one = page.locator('#items article').filter({hasText: 'Δραχμή'});
+  for (const t of ['Ποσότητα: 3', '6/5/2024', 'Δημοπρασία', 'Ετικέτες: ασήμι, δώρο', '+40,00']) assert.ok((await one.innerText()).replace(/\s/g, ' ').includes(t), t);
+  await add(page, 'Ρολόι τσέπης', {category: 'Ρολόγια', cost: '200', value: '900'});
+  // a wish is not part of the collection
+  await f.getByLabel('Λίστα').selectOption('wish'); await add(page, 'Στατήρας', {cost: '0', value: '5000'});
+  assert.equal(await page.locator('#count').textContent(), '2'); assert.equal(await page.locator('#filter-state').inputValue(), 'wish', 'the saved record is visible'); assert.deepEqual(await names(page), ['Στατήρας']);
+  await page.locator('#filter-state').selectOption('owned'); assert.deepEqual(await names(page), ['Δραχμή', 'Ρολόι τσέπης']);
+  // chart: largest first
+  assert.deepEqual((await page.locator('#chart li').allInnerTexts()).map(t => t.split('\n')[0]), ['Ρολόγια', 'Νομίσματα']);
+  const widths = await page.locator('#chart i').evaluateAll(x => x.map(n => n.getBoundingClientRect().width)); assert.ok(Math.abs(widths[1] / widths[0] - 150 / 900) < .02, String(widths)); assert.ok(widths[0] > 280, 'the chart uses the width of its card'); await shoot(page, 'c-list');
+  // filters
+  await page.locator('#filter-tag').selectOption('δώρο'); assert.deepEqual(await names(page), ['Δραχμή']); await page.locator('#filter-tag').selectOption(''); await page.locator('#filter-category').selectOption('Ρολόγια'); assert.deepEqual(await names(page), ['Ρολόι τσέπης']); await page.locator('#filter-category').selectOption('');
+  // sale: the price is required, the dates must make sense
+  await one.getByRole('button', {name: 'Πουλήθηκε'}).click(); await f.getByLabel('Πουλήθηκε για').waitFor(); await save(); assert.equal(await one.count(), 1, 'nothing without a price');
+  await f.getByLabel('Πουλήθηκε για').fill('180'); await f.getByLabel('Μεταφορικά και προμήθεια πώλησης').fill('20.5'); await f.getByLabel('Ημερομηνία πώλησης').fill('2024-05-05'); await shoot(page, 'c-sale'); await save();
+  await page.getByText('Η πώληση δεν γίνεται πριν από την αγορά.').waitFor(); await f.getByLabel('Ημερομηνία πώλησης').fill('2026-01-02'); assert.match(await plain(page, '#item-gain'), /\+49,50/); await save();
+  assert.deepEqual(await names(page), ['Δραχμή']); assert.equal(await page.locator('#count').textContent(), '1'); assert.match(await plain(page, '#realized'), /\+49,50/); assert.match(await plain(page, '#cost'), /200,00/);
+  assert.deepEqual(await choices(page, '#filter-state'), ['Στη συλλογή μου (1)', 'Επιθυμίες (1)', 'Πουλημένα (1)', 'Όλα (3)']); await shoot(page, 'c-sold');
+  await page.reload(); await page.locator('#filter-state').selectOption('sold'); assert.deepEqual(await names(page), ['Δραχμή'], 'the sale stays in the history');
+  // undoing a sale asks first, because its details go
+  let asked = ''; page.removeAllListeners('dialog'); page.on('dialog', d => { asked = d.message(); d.accept(); });
+  await one.getByRole('button', {name: 'Επεξεργασία'}).click(); await f.getByLabel('Λίστα').selectOption(''); await save(); assert.match(asked, /στοιχεία της πώλησης/);
+  assert.equal(await page.locator('#count').textContent(), '2'); assert.equal(await page.locator('#sales').isVisible(), false);
+  // a wish that was bought
+  await page.locator('#filter-state').selectOption('wish'); await page.getByRole('button', {name: 'Το αγόρασα'}).click(); assert.equal(await f.getByLabel('Λίστα').inputValue(), ''); await f.getByLabel('Κόστος αγοράς').fill('4500'); await save(); assert.equal(await page.locator('#count').textContent(), '3');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+  await page.evaluate(() => { localStorage.setItem('cv-lang', 'en'); }); await page.reload(); assert.deepEqual(await choices(page, '#filter-state'), ['In my collection (3)', 'Wishes (0)', 'Sold (0)', 'All (3)']); assert.match(await page.locator('#chart').innerText(), /Coins/);
+}));
+
 test('item text is shown as text, never as HTML', () => withPage(async page => {
   await page.goto(site.origin + '/app/');
   await add(page, '<img src=x onerror=alert(1)>', {notes: '<b>x</b>'});
