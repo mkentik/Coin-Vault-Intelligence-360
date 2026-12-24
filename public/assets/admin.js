@@ -31,8 +31,14 @@ function row(u) {
       FEATURES.invites && u.id !== session()?.user.id ? button(['Σύνδεσμος για νέο κωδικό', 'Link for a new password'], run(async () => { const made = await resetLink(u, {say}); if (made) box.replaceChildren(made); })) : null), box);
 }
 
+// All tabs share one sign-in. When another tab changes the account, what is drawn here belongs to somebody else.
+const who = () => session()?.user.id ?? null;
+let drawn;
+const changed = () => { if (who() !== drawn) render(); };
+window.addEventListener('storage', changed); window.addEventListener('pageshow', changed); document.addEventListener('visibilitychange', changed);
+
 async function render() {
-  const s = session();
+  const s = session(); if (who() !== drawn) root.replaceChildren(); drawn = who();
   if (!configured || !s) return root.replaceChildren(card(['Χωρίς πρόσβαση', 'No access'], span(['Συνδέσου πρώτα από τη σελίδα Λογαριασμός.', 'Sign in first on the Account page.'], 'p')));
   if (needsMfa(s)) {
     const [label, code] = field(['Κωδικός 6 ψηφίων', '6 digit code'], {inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, required: true});
@@ -41,6 +47,7 @@ async function render() {
   }
   try {
     const [users, log, settings, ai, sources, market, media, community, invites, info] = await Promise.all([rpc('admin_list_users'), rpc('admin_audit', {p_limit: 50}), authSettings(), FEATURES.ai ? rpc('admin_ai_dashboard') : null, rpc('admin_sources'), FEATURES.market ? rpc('admin_market') : null, FEATURES.media ? rpc('admin_media') : null, FEATURES.media ? rpc('admin_community') : null, FEATURES.invites ? rpc('admin_invitations') : null, serviceInfo()]);
+    if (who() !== s.user.id) return changed();
     const pictures = FEATURES.media && market?.listings.length ? await rpc('media_listings', {p_listings: market.listings.slice(0, 300).map(l => l.id)}) : [];
     const emails = new Map(users.map(u => [u.id, u.email]));
     root.replaceChildren(
@@ -57,6 +64,7 @@ async function render() {
       card(['Ιστορικό ενεργειών', 'Action log'], el('ul', {}, ...log.map(l => span(when(l.at).map(at => `${at} · ${l.action} · ${emails.get(l.target_id) ?? l.target_id ?? '-'}`), 'li')))));
     translate(root); // labels of the rows built above
   } catch (e) {
+    if (who() !== s.user.id) return changed();
     say(message(e.code ?? e.message));
     root.replaceChildren(card(['Χωρίς πρόσβαση', 'No access'], span(['Η σελίδα είναι μόνο για διαχειριστή με ενεργό δεύτερο παράγοντα.', 'This page is only for an administrator with an active second factor.'], 'p')));
   }

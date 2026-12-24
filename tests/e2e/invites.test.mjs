@@ -197,3 +197,12 @@ run('the invitation warns about backups before the acceptance', async () => {
   const link = new URL(await c.getByLabel('Προσωπικός σύνδεσμος').inputValue()), guest = await device('open'); await guest.setViewportSize({width: 375, height: 740}); await guest.go(link.pathname + link.hash);
   const g = card(guest, 'Πρόσκληση στο CollectVista 360'); await g.getByText('δεν έχει καθημερινά αντίγραφα ασφαλείας').waitFor(); await shot(g, 'guest-warning');
 });
+
+run('another account signs in on a second tab: the open administration tab closes at once', async () => {
+  const owner = await adminPage(), user = await createUser('second'); await card(owner, 'Ιστορικό ενεργειών').waitFor();
+  const tab = await owner.context().newPage(); tab.on('dialog', d => d.dismiss()); await tab.goto(new URL('/account/', owner.url()).href);
+  await button(tab, 'Αποσύνδεση').click(); await card(tab, 'Σύνδεση').waitFor();
+  await owner.getByText('Συνδέσου πρώτα').waitFor({timeout: 5000}); assert.equal(await owner.locator('article.card').count(), 0);
+  await signInOn(tab, user.email); await card(tab, 'Ασφάλεια').waitFor();
+  await owner.getByText('Η σελίδα είναι μόνο για διαχειριστή').waitFor({timeout: 5000}); assert.equal(await owner.locator('article.card').count(), 0);
+});
