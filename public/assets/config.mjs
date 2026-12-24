@@ -4,4 +4,4 @@ export const SUPABASE_KEY="sb_publishable_bd0AlE5ClBSK4G-2FEYMrw_QcESN5xe";
 export const FEATURES = {"ai": true, "market": true, "media": true, "invites": true};
 export const SIGNUP_OPEN = false;
 export const TURNSTILE_KEY = "";
-export const TERMS_VERSION = "terms-draft-1";
+export const TERMS_VERSION = "terms-draft-2";
