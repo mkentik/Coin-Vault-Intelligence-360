@@ -18,6 +18,12 @@ CLOUD='SUPABASE_URL="https' in CONFIG
 AI,MARKET,MEDIA=(f'"{k}": true' in CONFIG for k in ('ai','market','media'))
 EXTRA=3*CLOUD+AI+MARKET+MEDIA
 class Site(unittest.TestCase):
+    def test_disclaimer_is_one_tap_away_from_every_page(self):
+        text=(ROOT/'privacy/index.html').read_text(encoding='utf-8')
+        self.assertIn('id="disclaimer"',text)
+        for part in ('Αποποίηση ευθύνης','Disclaimer','δεν πιστοποιεί γνησιότητα'):self.assertIn(part,text)
+        for f in ROOT.rglob('index.html'):self.assertIn('href="/privacy/#disclaimer"',f.read_text(encoding='utf-8'),f)
+
     def test_links(self):
         pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),15+EXTRA);self.assertEqual((ROOT/'market'/'index.html').exists(),MARKET);self.assertEqual((ROOT/'storage'/'index.html').exists(),MEDIA);self.assertEqual((ROOT/'ai'/'index.html').exists(),AI);self.assertEqual((ROOT/'valuation'/'index.html').exists(),CLOUD)
         all_links=set()
