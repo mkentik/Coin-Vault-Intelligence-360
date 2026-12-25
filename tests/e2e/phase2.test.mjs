@@ -191,7 +191,8 @@ run('a second account on the same device cannot see or receive the first account
 
 run('sign out can remove the local copy; export and account deletion work', async () => {
   const user = await createUser('exp'), page = await device();
-  await go(page, '/app/'); await add(page, 'Για εξαγωγή');
+  await go(page, '/app/'); await page.locator('#item-form [name=value]').fill('5'); await add(page, 'Για εξαγωγή');
+  assert.ok(await stored(page, 'collectvista-history-v1'), 'the value history started');
   await connect(page, user);
   const [file] = await Promise.all([page.waitForEvent('download'), button(page, 'Εξαγωγή όλων των δεδομένων λογαριασμού').click()]);
   const data = JSON.parse(await readFile(await file.path(), 'utf8'));
@@ -199,6 +200,7 @@ run('sign out can remove the local copy; export and account deletion work', asyn
   await button(page, 'Αποσύνδεση').click();
   await button(page, 'Σύνδεση').waitFor();
   assert.equal(await stored(page), null);
+  assert.equal(await stored(page, 'collectvista-history-v1'), null, 'the next person on this device does not see it');
   assert.equal(await stored(page, 'coinvault-auth-v1'), null);
   await connect(page, user);
   await go(page, '/app/'); assert.deepEqual(await names(page), ['Για εξαγωγή'], 'restored from the cloud');

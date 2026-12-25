@@ -39,3 +39,18 @@ export function byCategory(rows) {
   for (const r of rows) if (stateOf(r) === 'owned') groups.set(r.category, [...(groups.get(r.category) ?? []), r]);
   return [...groups].map(([category, list]) => ({category, count: list.length, cost: sum(list, paid), value: sum(list, r => r.value)})).sort((a, b) => b.value - a.value);
 }
+const oops = (el, en) => { throw Object.assign(new Error(el), {en}); };
+// Sells n pieces of a record: [what stays, what was sold]. The cost, the estimate and the purchase fees are shared by
+// pieces, in whole cents, so nothing is lost. What stays keeps the id, and with it the photographs and the cloud history.
+export function splitSale(r, n, id) {
+  const q = r.details.quantity ?? 1;
+  if (!Number.isInteger(n) || n < 1 || n >= q) oops('Το πλήθος που πουλήθηκε πρέπει να είναι από 1 έως την ποσότητα.', 'The number sold must be from 1 to the quantity.');
+  const share = x => Math.round(cents(x) * n / q) / 100, left = x => (cents(x) - cents(share(x))) / 100;
+  const {status, sold_price, sold_on, sell_costs, ...kept} = r.details, fees = f => r.details.buy_costs === undefined ? {} : {buy_costs: f(r.details.buy_costs)};
+  return [{...r, cost: left(r.cost), value: left(r.value), details: {...kept, quantity: q - n, ...fees(left)}},
+    {...r, id, cost: share(r.cost), value: share(r.value), details: {...r.details, quantity: n, ...fees(share)}}];
+}
+const retag = (r, list) => { const {tags, ...rest} = r.details, text = list.join(', '); return {...r, details: text ? {...rest, tags: text} : rest}; };
+const asTags = text => tagsOf({details: {tags: text}}), low = t => t.toLocaleLowerCase('el');
+export const withTags = (r, text) => retag(r, tagsOf({details: {tags: [...tagsOf(r), ...asTags(text)].join(',')}}));
+export const withoutTags = (r, text) => { const drop = asTags(text).map(low); return retag(r, tagsOf(r).filter(t => !drop.includes(low(t)))); };

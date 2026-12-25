@@ -165,7 +165,7 @@ test('purchase, sale, wish list, tags and the chart', () => withPage(async page 
   await page.locator('#filter-tag').selectOption('δώρο'); assert.deepEqual(await names(page), ['Δραχμή']); await page.locator('#filter-tag').selectOption(''); await page.locator('#filter-category').selectOption('Ρολόγια'); assert.deepEqual(await names(page), ['Ρολόι τσέπης']); await page.locator('#filter-category').selectOption('');
   // sale: the price is required, the dates must make sense
   await one.getByRole('button', {name: 'Πουλήθηκε'}).click(); await f.getByLabel('Πουλήθηκε για').waitFor(); await save(); assert.equal(await one.count(), 1, 'nothing without a price');
-  await f.getByLabel('Πουλήθηκε για').fill('180'); await f.getByLabel('Μεταφορικά και προμήθεια πώλησης').fill('20.5'); await f.getByLabel('Ημερομηνία πώλησης').fill('2024-05-05'); await shoot(page, 'c-sale'); await save();
+  await f.getByLabel('Πόσα πουλήθηκαν').fill('3'); await f.getByLabel('Πουλήθηκε για').fill('180'); await f.getByLabel('Μεταφορικά και προμήθεια πώλησης').fill('20.5'); await f.getByLabel('Ημερομηνία πώλησης').fill('2024-05-05'); await shoot(page, 'c-sale'); await save();
   await page.getByText('Η πώληση δεν γίνεται πριν από την αγορά.').waitFor(); await f.getByLabel('Ημερομηνία πώλησης').fill('2026-01-02'); assert.match(await plain(page, '#item-gain'), /\+49,50/); await save();
   assert.deepEqual(await names(page), ['Δραχμή']); assert.equal(await page.locator('#count').textContent(), '1'); assert.match(await plain(page, '#realized'), /\+49,50/); assert.match(await plain(page, '#cost'), /200,00/);
   assert.deepEqual(await choices(page, '#filter-state'), ['Στη συλλογή μου (1)', 'Επιθυμίες (1)', 'Πουλημένα (1)', 'Όλα (3)']); await shoot(page, 'c-sold');
@@ -178,6 +178,42 @@ test('purchase, sale, wish list, tags and the chart', () => withPage(async page 
   await page.locator('#filter-state').selectOption('wish'); await page.getByRole('button', {name: 'Το αγόρασα'}).click(); assert.equal(await f.getByLabel('Λίστα').inputValue(), ''); await f.getByLabel('Κόστος αγοράς').fill('4500'); await save(); assert.equal(await page.locator('#count').textContent(), '3');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
   await page.evaluate(() => { localStorage.setItem('cv-lang', 'en'); }); await page.reload(); assert.deepEqual(await choices(page, '#filter-state'), ['In my collection (3)', 'Wishes (0)', 'Sold (0)', 'All (3)']); assert.match(await page.locator('#chart').innerText(), /Coins/);
+}));
+
+const say = page => page.locator('#status').textContent();
+test('a part of a quantity is sold; the rest stays with its id', () => withPage(async page => {
+  await page.goto(site.origin + '/app/'); const f = page.locator('#item-form'), save = () => f.getByRole('button', {name: 'Αποθήκευση'}).click(), items = async () => JSON.parse(await stored(page)).items;
+  await f.getByText('Αγορά, ποσότητα και ετικέτες').click(); await f.getByLabel('Ποσότητα').fill('3'); await add(page, 'Δραχμή', {cost: '100', value: '150'}); const id = (await items())[0].id;
+  await page.locator('#items article').getByRole('button', {name: 'Πουλήθηκε'}).click(); await f.getByLabel('Πουλήθηκε για').fill('90'); await save(); assert.equal((await items()).length, 1, 'the number of pieces is asked');
+  await f.getByLabel('Πόσα πουλήθηκαν').fill('4'); await save(); assert.equal((await items()).length, 1, 'never more than there are');
+  await f.getByLabel('Πόσα πουλήθηκαν').fill('1'); assert.match(await plain(page, '#item-gain'), /\+56,67/); await shoot(page, 'c2-part'); await save(); assert.equal(await say(page), 'Πουλήθηκαν 1 από 3. Στη συλλογή έμειναν 2.');
+  const [rest, sold] = await items(); assert.deepEqual([rest.id, rest.cost, rest.value, rest.details], [id, 66.67, 100, {quantity: 2}]); assert.deepEqual([sold.cost, sold.details], [33.33, {status: 'sold', quantity: 1, sold_price: 90}]); assert.notEqual(sold.id, id);
+  await page.locator('#items article').getByRole('button', {name: 'Επεξεργασία'}).click(); assert.equal(await f.getByLabel('Πόσα πουλήθηκαν').isVisible(), false); await save(); assert.equal((await items()).length, 2, 'editing a sale does not split it again');
+}));
+
+test('many records at once, and possible duplicates', () => withPage(async page => {
+  await page.setViewportSize({width: 375, height: 740}); await page.goto(site.origin + '/app/'); const tags = async () => JSON.parse(await stored(page)).items.map(i => i.details.tags ?? '');
+  for (const n of ['Λίρα', 'Άλλο', 'ΛΙΡΑ']) await add(page, n); await add(page, 'Γραμματόσημο', {category: 'Γραμματόσημα'});
+  await page.getByRole('button', {name: 'Επιλογή πολλών'}).click(); await page.locator('#bulk-tag').fill('δώρο'); await page.getByRole('button', {name: 'Προσθήκη ετικέτας'}).click(); assert.equal(await say(page), 'Διάλεξε πρώτα αντικείμενα.');
+  await page.locator('#filter-category').selectOption('Νομίσματα'); await page.getByRole('button', {name: 'Επιλογή όσων φαίνονται'}).click(); await page.getByLabel('Επιλογή Άλλο').uncheck(); assert.match(await page.locator('#bulk-count').textContent(), /2 από 3/); await shoot(page, 'c2-bulk');
+  await page.getByRole('button', {name: 'Προσθήκη ετικέτας'}).click(); assert.deepEqual(await tags(), ['δώρο', '', 'δώρο', '']); assert.equal(await say(page), 'Η ετικέτα μπήκε σε 2 αντικείμενα.');
+  await page.locator('#filter-category').selectOption('Γραμματόσημα'); assert.match(await page.locator('#bulk-count').textContent(), /: 0 από 1/, 'what is hidden is not selected'); await page.locator('#filter-category').selectOption('');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+  await page.locator('#filter-state').selectOption('twins'); assert.deepEqual(await names(page), ['Λίρα', 'ΛΙΡΑ']); assert.ok(await page.locator('#twins-note').isVisible());
+  await page.getByLabel('Επιλογή ΛΙΡΑ', {exact: true}).check(); await page.getByRole('button', {name: 'Αφαίρεση ετικέτας'}).click(); assert.equal(await say(page), 'Η ετικέτα αφαιρέθηκε από 1 αντικείμενα.');
+  await page.locator('#bulk-delete').click(); assert.equal(await say(page), 'Διαγράφηκαν 1 αντικείμενα.'); assert.deepEqual((await names(page)).sort(), ['Άλλο', 'Γραμματόσημο', 'Λίρα'].sort());
+}));
+
+test('value history: one point a day, in the backup, erased with the data', () => withPage(async page => {
+  await page.goto(site.origin + '/app/'); await add(page, 'Λίρα', {cost: '100', value: '150'}); const hist = () => page.evaluate(() => JSON.parse(localStorage.getItem('collectvista-history-v1')));
+  assert.equal((await hist()).length, 1); assert.equal(await page.locator('#history-box').isVisible(), false, 'one day is not a history');
+  await page.evaluate(() => localStorage.setItem('collectvista-history-v1', JSON.stringify([{d: '2026-01-01', cost: 40, value: 50}, {d: '2026-03-01', cost: 40, value: 120}]))); await page.reload();
+  assert.deepEqual((await hist()).map(p => p.value), [50, 120, 150]); await page.locator('#history svg').waitFor(); await shoot(page, 'c2-history');
+  await page.locator('#history svg').hover({position: {x: 1, y: 20}}); assert.match(await plain(page, '.history-key'), /50,00.*40,00.*1\/1\/2026/);
+  const file = page.waitForEvent('download'); await page.locator('#export').click(); const text = await readFile(await (await file).path(), 'utf8'); assert.equal(JSON.parse(text).history.length, 3);
+  await page.locator('#clear').click(); assert.equal(await hist(), null); await upload(page, text); await page.locator('#history svg').waitFor(); assert.equal((await hist()).length, 3);
+  await upload(page, JSON.stringify({...JSON.parse(text), history: [{d: 'x', cost: '<img>'}]})); await page.getByText('Εισήχθησαν 1 εγγραφές.').waitFor(); assert.equal((await hist()).length, 3, 'a bad history is ignored, the items are read');
+  await page.evaluate(() => localStorage.setItem('cv-lang', 'en')); await page.reload(); await page.locator('#history summary').click(); assert.match(await page.locator('#history').innerText(), /All changes[\s\S]*Value €150/);
 }));
 
 test('item text is shown as text, never as HTML', () => withPage(async page => {

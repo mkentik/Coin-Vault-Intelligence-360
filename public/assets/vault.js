@@ -1,5 +1,7 @@
 import {MAX_ITEMS, item, decode, encode, profit} from './model.mjs';
-import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory} from './records.mjs';
+import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags} from './records.mjs';
+import {duplicates} from './import-csv.mjs';
+import * as past from './history.mjs';
 import {mountImporter} from './import-ui.mjs';
 import {category, fieldsFor} from './categories.mjs';
 import {metalValue, caratValue, comparables} from './valuation.mjs';
@@ -54,7 +56,14 @@ function showCommon(values = {}) {
   form.elements.sold_price.required = true; $('purchase-box').open = COMMON.some(f => f.group === 'purchase' && values[f.key] !== undefined); showSale();
 }
 // Hidden sale fields are disabled: they are neither required nor saved.
-function showSale() { const box = $('sale-box'); box.hidden = box.disabled = form.elements.status.value !== 'sold'; }
+function showSale() { const box = $('sale-box'); box.hidden = box.disabled = form.elements.status.value !== 'sold'; showPart(); }
+// Several pieces are being sold now: the person says how many. A sale that is already recorded is not split again.
+function showPart() {
+  const q = number('quantity'), was = rows.find(r => r.id === edit), part = $('part'), on = form.elements.status.value === 'sold' && Number.isInteger(q) && q > 1 && !(was && stateOf(was) === 'sold');
+  $('part-box').hidden = !on; part.disabled = !on; part.required = on; part.max = on ? q : ''; if (!on) part.value = '';
+}
+// The number of sold pieces, when it is fewer than all of them.
+const partial = () => { const n = Number($('part').value); return !$('part').disabled && $('part').value && n < number('quantity') ? n : null; };
 const number = name => { const v = form.elements[name]?.value; return v === undefined || v === '' ? undefined : Number(v); };
 const inputs = names => Object.fromEntries(names.map(n => [n, number(n)]));
 const metal = () => metalValue(inputs(['weight_g', 'purity', 'spot', 'premium']));
@@ -67,7 +76,8 @@ function update() {
   const show = (id, v) => put($(id), v === null ? '—' : Number.isNaN(v) ? ['Μη έγκυρη εισαγωγή', 'Invalid input'] : fmt(v));
   show('metal-value', metal()); show('carat-value', stone()); show('comps-value', median());
   const r = {cost: number('cost'), value: number('value'), details: {status: form.elements.status.value || undefined, ...inputs(['buy_costs', 'sold_price', 'sell_costs'])}};
-  const net = Number.isFinite(r.cost) && Number.isFinite(r.value) ? result(r) : null;
+  let net = null;
+  if (Number.isFinite(r.cost) && Number.isFinite(r.value)) try { r.details.quantity = number('quantity'); net = result(partial() === null ? r : splitSale(r, partial(), '')[1]); } catch { /* a number that is still being typed */ }
   put($('item-gain'), net === null ? '—' : signed(net));
 }
 function reset() {
@@ -75,7 +85,7 @@ function reset() {
   put($('form-heading'), ['Νέο αντικείμενο', 'New item']); $('cancel-edit').hidden = true;
 }
 function start(r) {
-  edit = r.id;
+  bulk(false); edit = r.id;
   for (const k of ['name', 'category', 'cost', 'value', 'notes']) form.elements[k].value = r[k];
   showCommon(r.details); showFields(r.details);
   put($('form-heading'), ['Επεξεργασία αντικειμένου', 'Edit item']); $('cancel-edit').hidden = false; form.elements.name.focus();
@@ -121,6 +131,7 @@ function photoRow(r) {
 function card(r) {
   const c = category(r.category), a = node('article'), actions = node('div'), list = node('ul');
   a.className = 'card'; list.className = 'details';
+  if (chosen) { const pick = node('label'), box = node('input'); pick.className = 'pick'; box.type = 'checkbox'; box.checked = chosen.has(r.id); box.addEventListener('change', () => { if (box.checked) chosen.add(r.id); else chosen.delete(r.id); counted(); }); pick.append(box, node('span', ['Επιλογή', 'Select']), node('span', ' ' + r.name)); a.append(pick); }
   list.append(...described(r).map(d => { const li = node('li'); li.append(node('span', d.label), node('span', d.value)); return li; }));
   const money = node('p'), outcome = node('p'), state = stateOf(r), net = result(r), price = r.details.sold_price;
   if (state === 'wish') money.append(node('span', ['Εκτίμηση ', 'Estimate ']), fmt(r.value));
@@ -144,7 +155,7 @@ function card(r) {
   if (panel) a.append(panel); // last, so that its buttons are not mistaken for those of the item
   return a;
 }
-const STATES = {owned: ['Στη συλλογή μου', 'In my collection'], wish: ['Επιθυμίες', 'Wishes'], sold: ['Πουλημένα', 'Sold'], '': ['Όλα', 'All']};
+const STATES = {owned: ['Στη συλλογή μου', 'In my collection'], wish: ['Επιθυμίες', 'Wishes'], sold: ['Πουλημένα', 'Sold'], twins: ['Πιθανές διπλές', 'Possible duplicates'], '': ['Όλα', 'All']};
 // Keeps the choice of the person when it still exists.
 function choose(id, options) { const box = $(id), old = box.options.length ? box.value : options[0][0]; box.replaceChildren(...options.map(o => option(...o))); if (options.some(o => o[0] === old)) box.value = old; }
 function render() {
@@ -152,14 +163,39 @@ function render() {
   $('count').textContent = t.owned; $('cost').textContent = fmt(t.cost); $('value').textContent = fmt(t.value);
   $('sales').hidden = !t.sold; $('realized').textContent = t.sold > t.unpriced ? signed(t.realized) : '—';
   put($('unpriced'), t.unpriced ? [`Χωρίς τιμή πώλησης: ${t.unpriced}`, `Without a sale price: ${t.unpriced}`] : '');
-  const n = {...t, '': rows.length}, tags = new Map(rows.flatMap(tagsOf).map(x => [x.toLocaleLowerCase('el'), x]));
-  choose('filter-state', ['owned', 'wish', 'sold', ''].map(k => [k, ...STATES[k].map(x => `${x} (${n[k]})`)]));
+  const twins = duplicates(rows), n = {...t, '': rows.length, twins: twins.length}, tags = new Map(rows.flatMap(tagsOf).map(x => [x.toLocaleLowerCase('el'), x]));
+  choose('filter-state', ['owned', 'wish', 'sold', ...(twins.length ? ['twins'] : []), ''].map(k => [k, ...STATES[k].map(x => `${x} (${n[k]})`)]));
   choose('filter-category', [['', 'Όλες οι κατηγορίες', 'All categories'], ...[...new Set(rows.map(r => r.category))].map(v => [v, category(v).el, category(v).en])]);
   choose('filter-tag', [['', 'Όλες οι ετικέτες', 'All tags'], ...[...tags].sort().map(([k, x]) => [k, x, x])]);
-  chart();
+  chart(); history(t);
   const q = $('filter').value.toLocaleLowerCase('el'), [state, kind, tag] = ['filter-state', 'filter-category', 'filter-tag'].map(id => $(id).value);
-  const filtered = rows.filter(r => (!state || stateOf(r) === state) && (!kind || r.category === kind) && (!tag || tagsOf(r).some(x => x.toLocaleLowerCase('el') === tag)) && searchable(r).includes(q));
+  const filtered = (state === 'twins' ? twins : rows).filter(r => (!state || state === 'twins' || stateOf(r) === state) && (!kind || r.category === kind) && (!tag || tagsOf(r).some(x => x.toLocaleLowerCase('el') === tag)) && searchable(r).includes(q));
+  $('twins-note').hidden = state !== 'twins'; visible = filtered.map(r => r.id);
+  if (chosen) { chosen = new Set(visible.filter(id => chosen.has(id))); counted(); } // what a filter hides is not changed by accident
   $('items').replaceChildren(...(filtered.length ? filtered.map(card) : [node('p', ['Δεν βρέθηκαν αντικείμενα.', 'No items found.'])]));
+}
+// ---------- the same change to many records ----------
+let chosen = null, visible = []; // null: the selection is closed
+function counted() { put($('bulk-count'), [`Επιλεγμένα: ${chosen.size} από ${visible.length} που φαίνονται`, `Selected: ${chosen.size} of ${visible.length} shown`]); }
+function bulk(on) {
+  if (!!chosen === on) return;
+  chosen = on ? new Set() : null; $('bulk').hidden = !on; $('bulk-tag').value = ''; $('bulk-toggle').setAttribute('aria-expanded', String(on));
+  put($('bulk-toggle'), on ? ['Τέλος επιλογής', 'End selection'] : ['Επιλογή πολλών', 'Select many']); render();
+}
+function many(change, done) {
+  try {
+    if (!chosen.size) return say('Διάλεξε πρώτα αντικείμενα.', 'Select items first.');
+    if (!$('bulk-tag').value.split(',').some(t => t.trim())) return say('Γράψε πρώτα την ετικέτα.', 'Type the tag first.');
+    const next = rows.map(r => { if (!chosen.has(r.id)) return r; const x = change(r, $('bulk-tag').value); return item(x, x.id); }), n = next.filter((r, i) => encode([r]) !== encode([rows[i]])).length;
+    if (n) save(next); done(n);
+  } catch (e) { report(e); }
+}
+// Days with a change of the totals. The history is not part of the cloud copy.
+function history(t) {
+  if (!available) return;
+  const list = past.load(), next = past.addPoint(list, past.today(), t); if (next !== list) past.store(next);
+  $('history-box').hidden = next.length < 2;
+  if (next.length > 1) past.draw($('history'), next, {money: fmt, day: d => [day(d, 'el-GR'), day(d, 'en-IE')]});
 }
 // One bar for each category. Every bar carries its number, so the chart is also its own table.
 function chart() {
@@ -181,18 +217,20 @@ function reveal(r) {
 form.addEventListener('submit', e => {
   e.preventDefault();
   try {
-    if (!edit && rows.length >= MAX_ITEMS) throw Object.assign(new Error('Συμπληρώθηκε το τοπικό όριο 1000 αντικειμένων.'), {en: 'The local limit of 1000 items is reached.'});
     const data = Object.fromEntries(new FormData(form));
     data.details = Object.fromEntries([...fieldsFor(data.category), ...COMMON].map(f => [f.key, data[f.key]]));
     const r = item(data, edit || crypto.randomUUID());
     if (r.details.sold_on && r.details.bought_on && r.details.sold_on < r.details.bought_on) throw Object.assign(new Error('Η πώληση δεν γίνεται πριν από την αγορά. Έλεγξε τις ημερομηνίες.'), {en: 'The sale cannot be before the purchase. Check the dates.'});
     const old = rows.find(x => x.id === edit);
     if (old && stateOf(old) === 'sold' && stateOf(r) !== 'sold' && !confirm(L('Το αντικείμενο δεν θα είναι πια πουλημένο. Θα σβηστούν τα στοιχεία της πώλησης. Συνέχεια;', 'The item will no longer be sold. The sale details will be erased. Continue?'))) return;
-    save(edit ? rows.map(x => x.id === edit ? r : x) : [...rows, r]); reveal(r); reset(); say('Αποθηκεύτηκε σε αυτόν τον browser.', 'Saved in this browser.');
+    const n = partial(), made = n === null ? [r] : splitSale(r, n, crypto.randomUUID()).map(x => item(x, x.id)), total = r.details.quantity;
+    if (rows.length - (edit ? 1 : 0) + made.length > MAX_ITEMS) throw Object.assign(new Error('Συμπληρώθηκε το τοπικό όριο 1000 αντικειμένων.'), {en: 'The local limit of 1000 items is reached.'});
+    save(edit ? rows.flatMap(x => x.id === edit ? made : [x]) : [...rows, ...made]); reveal(made.at(-1)); reset();
+    if (n === null) say('Αποθηκεύτηκε σε αυτόν τον browser.', 'Saved in this browser.'); else say(`Πουλήθηκαν ${n} από ${total}. Στη συλλογή έμειναν ${total - n}.`, `${n} of ${total} sold. ${total - n} stay in the collection.`);
   } catch (err) { report(err); }
 });
 form.elements.category.addEventListener('change', () => showFields());
-form.addEventListener('input', update);
+form.addEventListener('input', () => { showPart(); update(); });
 $('list-fields').addEventListener('change', () => { showSale(); update(); });
 $('comps').addEventListener('input', update);
 for (const [id, result] of [['use-metal', metal], ['use-carat', stone], ['use-comps', median]]) $(id).addEventListener('click', () => {
@@ -202,8 +240,18 @@ for (const [id, result] of [['use-metal', metal], ['use-carat', stone], ['use-co
 });
 $('cancel-edit').addEventListener('click', reset);
 for (const id of ['filter', 'filter-state', 'filter-category', 'filter-tag']) $(id).addEventListener('input', render);
+$('bulk-toggle').addEventListener('click', () => { if (!chosen && edit) return say('Αποθήκευσε ή ακύρωσε πρώτα την επεξεργασία.', 'Save or cancel the edit first.'); bulk(!chosen); });
+$('bulk-all').addEventListener('click', () => { chosen = new Set(visible); render(); });
+$('bulk-add').addEventListener('click', () => many(withTags, n => say(`Η ετικέτα μπήκε σε ${n} αντικείμενα.`, `The tag was added to ${n} items.`)));
+$('bulk-drop').addEventListener('click', () => many(withoutTags, n => say(`Η ετικέτα αφαιρέθηκε από ${n} αντικείμενα.`, `The tag was removed from ${n} items.`)));
+$('bulk-delete').addEventListener('click', () => {
+  const ids = [...chosen]; if (!ids.length) return say('Διάλεξε πρώτα αντικείμενα.', 'Select items first.');
+  const pictures = ids.reduce((t, id) => t + (firsts.get(id)?.n ?? 0), 0);
+  if (!confirm(L(`Οριστική διαγραφή ${ids.length} αντικειμένων${pictures ? ` και ${pictures} φωτογραφιών τους` : ''};`, `Permanently delete ${ids.length} items${pictures ? ` and their ${pictures} photos` : ''}?`))) return;
+  try { save(rows.filter(r => !ids.includes(r.id))); if (FEATURES.media) photos.prune(ids).catch(report); say(`Διαγράφηκαν ${ids.length} αντικείμενα.`, `${ids.length} items deleted.`); } catch (e) { report(e); }
+});
 $('export').addEventListener('click', () => {
-  const u = URL.createObjectURL(new Blob([encode(rows)], {type: 'application/json'}));
+  const u = URL.createObjectURL(new Blob([encode(rows, past.load())], {type: 'application/json'}));
   const a = document.createElement('a'); a.href = u; a.download = 'coinvault-backup.json'; a.click();
   setTimeout(() => URL.revokeObjectURL(u), 1000); say('Το αντίγραφο δημιουργήθηκε.', 'The backup was created.');
 });
@@ -211,10 +259,10 @@ $('import').addEventListener('change', async e => {
   try {
     const f = e.target.files[0]; if (!f) return;
     if (f.size > 2 * 1024 * 1024) throw Object.assign(new Error('Μέγιστο μέγεθος 2MB.'), {en: 'Maximum size is 2MB.'});
-    const next = decode(await f.text());
+    const text = await f.text(), next = decode(text), before = past.readPoints(JSON.parse(text).history);
     if (!confirm(L(`Η εισαγωγή θα αντικαταστήσει ${rows.length} εγγραφές. Έχεις κρατήσει αντίγραφο;`, `The import will replace ${rows.length} records. Have you kept a backup?`))) return;
     const gone = rows.filter(r => !next.some(x => x.id === r.id)).map(r => r.id);
-    localStorage.setItem(key, encode(next)); available = true; rows = next; reset(); render(); if (FEATURES.media) await photos.prune(gone); changed();
+    localStorage.setItem(key, encode(next)); available = true; rows = next; if (before.length) past.store(past.mergePoints(past.load(), before)); reset(); render(); if (FEATURES.media) await photos.prune(gone); changed();
     say(`Εισήχθησαν ${rows.length} εγγραφές.`, `${rows.length} records imported.`);
   } catch (err) {
     say('Η εισαγωγή απέτυχε: ' + err.message, 'Import failed: ' + (err.en ?? err.message));
@@ -222,7 +270,7 @@ $('import').addEventListener('change', async e => {
 });
 $('clear').addEventListener('click', () => {
   if (!confirm(L(FEATURES.media ? 'Να διαγραφούν οριστικά όλα τα τοπικά αντικείμενα και οι φωτογραφίες τους; Οι κανονικές φωτογραφίες που υπάρχουν μόνο εδώ χάνονται.' : 'Να διαγραφούν οριστικά όλα τα τοπικά αντικείμενα;', FEATURES.media ? 'Permanently delete all local items and their photos? Normal photos that exist only here are lost.' : 'Permanently delete all local items?'))) return;
-  try { localStorage.removeItem(key); if (FEATURES.media) photos.forget().catch(report); rows = []; available = true; reset(); render(); say('Διαγράφηκαν τα τοπικά δεδομένα.', 'Local data deleted.'); }
+  try { localStorage.removeItem(key); localStorage.removeItem(past.HISTORY); if (FEATURES.media) photos.forget().catch(report); rows = []; available = true; reset(); render(); say('Διαγράφηκαν τα τοπικά δεδομένα.', 'Local data deleted.'); }
   catch (e) { report(e); }
 });
 function calc() {

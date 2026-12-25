@@ -34,5 +34,6 @@ export function decode(text){
  let raw;try{raw=JSON.parse(text)}catch{fail('Το αρχείο δεν είναι έγκυρο JSON.','The file is not valid JSON.')}if(!raw||raw.version!==1||!Array.isArray(raw.items)||raw.items.length>MAX_ITEMS)fail('Μη συμβατό ή πολύ μεγάλο αντίγραφο.','Incompatible or oversized backup.');
  const seen=new Set();return raw.items.map(r=>{const v=item(r,r?.id);if(seen.has(v.id))fail('Διπλό ID.','Duplicate ID.');seen.add(v.id);return v;});
 }
-export function encode(items){return JSON.stringify({version:1,items},null,2)}
+// history: only in the file of a backup. Versions before it read the items and ignore the rest.
+export function encode(items,history){return JSON.stringify({version:1,items,...(history?.length?{history}:{})},null,2)}
 export function profit({sale,buy,fee,other}){const f=numeric(fee);if(!Number.isFinite(f)||f<0||f>100)fail('Μη έγκυρη προμήθεια.','Invalid fee.');return Math.round((money(sale)-money(sale)*f/100-money(buy)-money(other))*100)/100}

@@ -8,6 +8,7 @@ import * as photos from './photos.mjs';
 import {photoPanel, sendNew} from './photos-ui.js';
 import {category, fieldsFor} from './categories.mjs';
 import {COMMON} from './records.mjs';
+import {HISTORY, load as loadHistory} from './history.mjs';
 import {FEATURES, SIGNUP_OPEN, TERMS_VERSION} from './config.mjs';
 import {captcha} from './turnstile.mjs';
 
@@ -19,7 +20,7 @@ const para = (greek, english, props = {}) => put(el('p', props), [greek, english
 const fail = e => { say(message(e.code ?? e.message)); if (e.code === 'not_signed_in' && !session() && root.querySelector('button')?.dataset.en === 'Sign out') render(); };
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { fail(e); } };
 const euro = (c, locale = 'el-GR') => new Intl.NumberFormat(locale, {style: 'currency', currency: 'EUR'}).format(c / 100);
-const exportLocal = () => download('coinvault-backup.json', encode(localItems()));
+const exportLocal = () => download('coinvault-backup.json', encode(localItems(), loadHistory()));
 
 const PASSWORD_LENGTH = 12;
 function signedOut(known = '') {
@@ -131,7 +132,7 @@ function syncCard(consented) {
     el('div', {className: 'actions'}, button(EXPORT_LOCAL, run(exportLocal)),
       button(['Αφαίρεση από τη συσκευή', 'Remove from the device'], run(async () => {
         if (!confirm(L('Να αφαιρεθεί η τοπική συλλογή του άλλου λογαριασμού από αυτή τη συσκευή; Διαγράφονται και όλες οι φωτογραφίες της συσκευής, ακόμη και όσες δεν υπάρχουν στο cloud.', 'Remove the local collection of the other account from this device? All photos on the device are deleted too, even those that are not in the cloud.'))) return;
-        localStorage.removeItem(VAULT); localStorage.removeItem(META); localStorage.removeItem(BACKUP); if (FEATURES.media) await photos.forget(); await render();
+        localStorage.removeItem(VAULT); localStorage.removeItem(HISTORY); localStorage.removeItem(META); localStorage.removeItem(BACKUP); if (FEATURES.media) await photos.forget(); await render();
       }), 'danger')));
   if (n === null) return card(SYNC, put(el('p'), message('local-damaged')));
   if (!consented) return card(SYNC,
@@ -224,7 +225,7 @@ async function leave() {
     keep = confirm(L(`${left} φωτογραφίες υπάρχουν σε κανονική ποιότητα μόνο σε αυτή τη συσκευή. OK: μένουν στη συσκευή, κρυφές, μέχρι να συνδεθείς ξανά με τον ίδιο λογαριασμό. Άκυρο: διαγραφή.`, `${left} photos exist in normal quality only on this device. OK: they stay on the device, hidden, until you sign in again with the same account. Cancel: delete.`));
     if (!keep && !confirm(L('Να διαγραφούν οριστικά από τη συσκευή; Δεν υπάρχει άλλο αντίγραφο της κανονικής φωτογραφίας. (Άκυρο: ακυρώνεται η αποσύνδεση.)', 'Permanently delete them from the device? There is no other copy of the normal photo. (Cancel: you stay signed in.)'))) return;
   }
-  const remove = confirm(L('Να αφαιρεθεί και η συλλογή από αυτή τη συσκευή; (OK: αφαίρεση. Άκυρο: μένει στη συσκευή.)', 'Remove the collection from this device too? (OK: remove. Cancel: it stays on the device.)'));
+  const remove = confirm(L('Να αφαιρεθεί και η συλλογή από αυτή τη συσκευή; Το ιστορικό αξίας υπάρχει μόνο εδώ και θα χαθεί. (OK: αφαίρεση. Άκυρο: μένει στη συσκευή.)', 'Remove the collection from this device too? The value history exists only here and will be lost. (OK: remove. Cancel: it stays on the device.)'));
   if (remove) {
     const r = await sync();
     if (r.state !== 'ok' && !confirm(L('Υπάρχουν αλλαγές που δεν επιβεβαίωσα στο cloud. Να αφαιρεθούν παρόλα αυτά;', 'Some changes are not confirmed in the cloud. Remove them anyway?'))) return;
@@ -232,7 +233,7 @@ async function leave() {
   }
   await signOut();
   if (FEATURES.media) await (keep ? photos.hide(user) : photos.forget()); // nothing stays visible after signing out
-  if (remove) { localStorage.removeItem(VAULT); localStorage.removeItem(META); localStorage.removeItem(BACKUP); }
+  if (remove) { localStorage.removeItem(VAULT); localStorage.removeItem(HISTORY); localStorage.removeItem(META); localStorage.removeItem(BACKUP); }
   say(['Αποσυνδέθηκες.', 'You signed out.']); await start();
 }
 
