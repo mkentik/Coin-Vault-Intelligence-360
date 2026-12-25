@@ -1,6 +1,6 @@
 # Stage C, part 1: collection tools
 
-Status: built and tested locally on 2026-12-24; on staging since 2026-12-25 with the owner's approval, waiting for the owner's check on a device. Not on main. Cost: 0 €. No migration, no new service.
+Status: built and tested locally on 2026-12-24; on staging since 2026-12-25 with the owner's approval; the owner reported on 2026-12-25 that all six steps of the check on the iPad passed. Not on main. Cost: 0 €. No migration, no new service.
 
 ## What it adds to «Η συλλογή μου»
 - **Purchase:** quantity, date, from whom, shipping and fees. The cost and the estimate are for the whole quantity.
