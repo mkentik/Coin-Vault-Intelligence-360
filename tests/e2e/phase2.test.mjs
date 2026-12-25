@@ -302,7 +302,7 @@ run('a sale with its purchase details reaches a second device, a backup and the 
   const details = {tags: 'δώρο', status: 'sold', quantity: 2, bought_on: '2024-05-06', buy_costs: 5, sold_price: 180.5};
   await go(a, '/app/'); await f(a).getByText('Αγορά, ποσότητα και ετικέτες').click(); await f(a).getByLabel('Λίστα').selectOption('sold');
   for (const k of ['tags', 'quantity', 'bought_on', 'buy_costs', 'sold_price']) await f(a).locator(`[name=${k}]`).fill(String(details[k]));
-  await add(a, 'Λίρα'); await connect(a, user); await connect(b, user);
+  await f(a).getByLabel('Πόσα πουλήθηκαν').fill('2'); await add(a, 'Λίρα'); await connect(a, user); await connect(b, user);
   await go(b, '/app/'); await b.locator('#filter-state').selectOption('sold'); await b.locator('#items article', {hasText: '180,50'}).getByText('6/5/2024').waitFor(); assert.deepEqual(JSON.parse(await stored(b)).items[0].details, details);
   const file = b.waitForEvent('download'); await button(b, 'Εξαγωγή JSON').click(); assert.deepEqual(JSON.parse(await readFile(await (await file).path(), 'utf8')).items[0].details, details);
   await go(a, '/app/'); await a.context().setOffline(true); await b.context().setOffline(true);
