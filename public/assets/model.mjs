@@ -19,7 +19,7 @@ function details(raw,category){
    if(!Number.isFinite(n)||n<f.min||n>f.max||(f.integer&&!Number.isInteger(n)))fail('Μη έγκυρος αριθμός: '+f.el,'Invalid number: '+f.en);out[f.key]=n;}
   else if(f.type==='money')out[f.key]=money(v);
   else if(f.type==='date'){if(typeof v!=='string'||!isDate(v))fail('Μη έγκυρη ημερομηνία: '+f.el,'Invalid date: '+f.en);out[f.key]=v;}
-  else if(typeof v!=='string'||v.length>120||(f.type==='select'&&!f.options.some(o=>o[0]===v)))fail('Μη έγκυρη τιμή: '+f.el,'Invalid value: '+f.en);
+  else if(typeof v!=='string'||v.length>(f.chars??120)||(f.type==='select'&&!f.options.some(o=>o[0]===v)))fail('Μη έγκυρη τιμή: '+f.el,'Invalid value: '+f.en);
   else out[f.key]=v;
  }
  return out;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {item, encode, decode} from '../public/assets/model.mjs';
 import {diff, merge, toRow, fromRow} from '../public/assets/sync.mjs';
 import {CATEGORIES, fieldsFor} from '../public/assets/categories.mjs';
-import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags} from '../public/assets/records.mjs';
+import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check} from '../public/assets/records.mjs';
 const make = (details = {}, o = {}) => item({name: 'x', category: 'Νομίσματα', cost: 100, value: 150, details, ...o}, o.id ?? 'a');
 const sold = (d = {}, o) => make({status: 'sold', sold_price: 200, ...d}, o);
 
@@ -60,4 +60,30 @@ test('tags are added once and removed without regard to capitals', () => {
   const r = make({tags: 'Χρυσός, δώρο'});
   assert.equal(withTags(r, 'χρυσός, νέο').details.tags, 'Χρυσός, δώρο, νέο'); assert.equal(withoutTags(r, 'ΔΏΡΟ').details.tags, 'Χρυσός');
   assert.deepEqual(withoutTags(r, 'δώρο,χρυσός').details, {}); assert.equal(withTags(make(), 'α').details.tags, 'α'); assert.equal(r.details.tags, 'Χρυσός, δώρο');
+});
+test('a purchase in another currency: the euros come from the rate, or the rate from the euros', () => {
+  assert.equal(toEuro(200, 1.09), 183.49); assert.equal(toEuro(15000, 162.5), 92.31); assert.equal(rateFor(200, 183.49), 1.0899777); assert.equal(toEuro(200, rateFor(200, 183.49)), 183.49);
+  for (const bad of [[0, 1], [1, 0], [NaN, 1], [1, undefined], [-1, 1]]) { assert.ok(Number.isNaN(toEuro(...bad))); assert.ok(Number.isNaN(rateFor(...bad))); }
+  const r = make({buy_currency: 'USD', buy_amount: '200', buy_rate: '1.09'}); assert.deepEqual(r.details, {buy_currency: 'USD', buy_amount: 200, buy_rate: 1.09}); assert.equal(check(r), r);
+  for (const bad of [{buy_currency: 'EUR'}, {buy_currency: 'XXX'}, {buy_rate: 0}, {buy_amount: -1}]) assert.throws(() => make(bad));
+  for (const part of [{buy_currency: 'USD'}, {buy_amount: 5}, {buy_rate: 2}, {buy_currency: 'USD', buy_amount: 5}, {buy_currency: 'USD', buy_amount: 0, buy_rate: 2}]) assert.throws(() => check(make(part)), e => /νόμισμα/.test(e.message) && /currency/.test(e.en));
+});
+test('a sale cannot be before the purchase; an item too large for the cloud is refused before it is saved', () => {
+  assert.throws(() => check(sold({bought_on: '2024-05-06', sold_on: '2024-05-05'})), e => !!e.en); assert.ok(check(sold({bought_on: '2024-05-06', sold_on: '2024-05-06'})));
+  const heavy = {prev_owners: '"'.repeat(500), documents: '"'.repeat(300), auction: '"'.repeat(120), lot: '"'.repeat(120), bought_from: '"'.repeat(120), tags: '"'.repeat(120)};
+  for (const c of CATEGORIES) { // plain text in every field always fits in the 4,000 characters of the database
+    const all = Object.fromEntries([...fieldsFor(c.value), ...COMMON].map(f => [f.key, f.type === 'select' ? f.options[0][0] : f.type === 'date' ? '2024-01-01' : f.type === 'text' ? 'α'.repeat(f.chars ?? 120) : f.integer ? f.max : f.min || 1]));
+    assert.ok(check(make(all, {category: c.value})), c.value);
+  }
+  const cards = Object.fromEntries(fieldsFor('Κάρτες TCG').filter(f => f.type === 'text').map(f => [f.key, '"'.repeat(120)]));
+  assert.throws(() => check(make({...heavy, ...cards}, {category: 'Κάρτες TCG'})), e => /μεγάλα/.test(e.message) && !!e.en);
+});
+test('provenance: longer texts, a lot and a date, kept through sync and backup', () => {
+  const d = {prev_owners: 'Συλλογή Α\nΙδιωτική συλλογή', auction: 'Οίκος, πώληση 12', lot: '345Α', auction_on: '1998-11-20', documents: 'Τιμολόγιο'}, r = make(d);
+  assert.deepEqual(r.details, d); assert.deepEqual(decode(encode([r])), [r]); assert.deepEqual(fromRow(toRow(r)), r);
+  assert.ok(make({prev_owners: 'x'.repeat(500)})); assert.throws(() => make({prev_owners: 'x'.repeat(501)})); assert.throws(() => make({lot: 'x'.repeat(121)})); assert.throws(() => make({auction_on: '20/11/1998'}));
+});
+test('selling a part shares the amount in the other currency too', () => {
+  const [a, b] = splitSale(make({status: 'sold', sold_price: 1, quantity: 3, buy_currency: 'USD', buy_amount: 100, buy_rate: 1, auction: 'x'}), 1, 'b');
+  assert.deepEqual([a.details.buy_amount, b.details.buy_amount, a.details.buy_currency, b.details.buy_rate, a.details.auction], [66.67, 33.33, 'USD', 1, 'x']); assert.equal('buy_costs' in a.details, false);
 });
