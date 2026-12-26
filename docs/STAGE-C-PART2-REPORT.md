@@ -1,6 +1,6 @@
 # Stage C, part 2: more collection tools
 
-Status: on staging since 2026-12-25 with the owner's approval, waiting for the owner's check on a device. Not on main. Cost: 0 €. No migration, no new service.
+Status: on staging since 2026-12-25 with the owner's approval, the owner reported that steps 1 to 5 of the check on the iPad passed; step 6, the value history, needs changes on two different days and is still open. Not on main. Cost: 0 €. No migration, no new service.
 
 ## What it adds
 - **Sale of a part:** a record with a quantity above 1 asks how many were sold. The record is split in two: what stays (same id, photographs, cloud history) and what was sold (new record). Cost, estimate and purchase fees are shared by pieces in whole cents.
