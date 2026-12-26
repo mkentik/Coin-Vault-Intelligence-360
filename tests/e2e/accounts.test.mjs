@@ -112,7 +112,7 @@ run('an open form needs age and terms, sends the proof, and never reveals that a
     replies.push(await page.locator('#account-status').textContent());
   }
   assert.equal(replies[0], replies[1]);
-  assert.deepEqual(sent.map(b => [b.email, b.data.terms_version]), [['new@example.test', 'terms-draft-1'], ['old@example.test', 'terms-draft-1']]);
+  assert.deepEqual(sent.map(b => [b.email, b.data.terms_version]), [['new@example.test', 'terms-draft-2'], ['old@example.test', 'terms-draft-2']]);
   const proofs = sent.map(b => b.gotrue_meta_security.captcha_token);
   assert.ok(proofs.every(p => /^proof-\d+$/.test(p)) && proofs[0] !== proofs[1], String(proofs));
   assert.equal(await page.evaluate(() => localStorage.getItem('coinvault-auth-v1')), null);

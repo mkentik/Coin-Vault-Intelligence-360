@@ -137,7 +137,7 @@ async function member(plan = null) { const u = await createUser('media'); if (pl
 async function linked(user, options = ipad) { return linked2(await device(options), user); }
 async function linked2(page, user) {
   await login(page, user);
-  const agree = button(page, 'Συμφωνώ με την αποθήκευση στο cloud'), link = button(page, 'Σύνδεση και συγχρονισμός');
+  const agree = button(page, 'Ενεργοποίηση συγχρονισμού'), link = button(page, 'Σύνδεση και συγχρονισμός');
   await agree.or(link).waitFor(); if (await agree.isVisible()) await agree.click(); await link.click(); await button(page, 'Συγχρονισμός τώρα').waitFor(); return page;
 }
 
@@ -210,12 +210,21 @@ run('offline photographs wait on the device and are sent later; a closed platfor
 });
 
 run('signing out and another account: the only copy stays hidden, returns to its owner, and never moves to the other account', async () => {
-  const a = await member(), b = await member(), page = await linked(a); await go(page, '/app/'); await item(page, 'Λίρα'); await addPhoto(page, await openPhotos(page, 'Λίρα'), await jpeg()); await until(() => count(a) === 1, 'uploaded');
+  const a = await member(), b = await member(), page = await linked(a); await go(page, '/app/'); await item(page, 'Λίρα'); await addPhoto(page, await openPhotos(page, 'Λίρα'), await jpeg()); await until(async () => (await kept(page))[0].state === 'stored', 'uploaded and noted on the device');
   await go(page, '/account/'); await button(page, 'Αποσύνδεση').click(); await button(page, 'Σύνδεση').waitFor(); await until(async () => (await kept(page))[0]?.owner === a.id, 'the only copy stays'); await go(page, '/storage/'); await page.locator('#storage').filter({hasText: '1 κρυφές φωτογραφίες άλλου λογαριασμού'}).waitFor();
   await login(page, b); await go(page, '/app/'); await go(page, '/storage/'); await page.locator('#storage').filter({hasText: 'Χωρίς σύνδεση με το cloud'}).waitFor(); assert.equal(count(b), 0); assert.equal((await kept(page)).length, 1); assert.match(await page.locator('#storage').innerText(), /κρυφές φωτογραφίες άλλου/); { const zipped = button(page, 'Λήψη όλων σε ZIP'); await zipped.click(); await statusHas(page, 'Δεν υπάρχουν φωτογραφίες', '#storage-status'); }
   assert.equal(count(a), 1);
   await go(page, '/account/'); await button(page, 'Αποσύνδεση').click(); await button(page, 'Σύνδεση').waitFor();
   const back = await linked2(page, a); await until(async () => { const k = await kept(back); return k.length === 1 && k[0].state === 'stored' && k[0].blobs.hd && k[0].blobs.thumb; }, 'the photograph is back with its normal copy');
+});
+
+run('the page closes before the answer to an upload: the photograph stays and is settled on the next visit of the collection', async () => {
+  const a = await member(), page = await linked(a), one = async () => { const [k, ...more] = await kept(page); assert.equal(more.length, 0); return k; };
+  await page.route('**/functions/v1/media', async r => { if (r.request().method() !== 'POST') return r.continue(); await r.fetch(); /* the answer never arrives */ });
+  await go(page, '/app/'); await item(page, 'Λίρα'); await addPhoto(page, await openPhotos(page, 'Λίρα'), await jpeg()); await until(() => count(a) === 1, 'stored by the server'); assert.equal((await one()).state, 'pending');
+  await page.unroute('**/functions/v1/media'); await go(page, '/account/'); await button(page, 'Αποσύνδεση').click(); await button(page, 'Σύνδεση').waitFor();
+  assert.ok((await one()).blobs.hd, 'signing out keeps the only normal copy'); await linked2(page, a); await go(page, '/app/');
+  await until(async () => (await one()).state === 'stored', 'settled'); assert.deepEqual(Object.keys((await one()).blobs).sort(), ['hd', 'thumb']); assert.equal(count(a), 1);
 });
 
 run('signing out can also delete; what the cloud has leaves the device', async () => {

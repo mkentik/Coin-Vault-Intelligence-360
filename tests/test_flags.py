@@ -35,6 +35,11 @@ class Flags(unittest.TestCase):
         self.assertIn('legal texts are drafts',self.build(**BASE,signup=True,turnstileSiteKey=SITE_KEY).stderr)
         self.build(**BASE);self.assertIn('SIGNUP_OPEN = false',(self.out/'assets/config.mjs').read_text())
         self.assertNotIn('Δωρεάν εγγραφή',(self.out/'index.html').read_text())
+    def test_invitations_to_real_members_wait_for_final_texts(self):
+        self.assertIn('final legal texts',self.build(**BASE,invites=True).stderr)
+        self.assertEqual(self.build(**{**BASE,'url':'http://127.0.0.1:54321'},invites=True).returncode,0)
+        self.assertIn('"invites": true',(self.out/'assets/config.mjs').read_text());self.assertIn('Πρόσκληση: ο διαχειριστής',(self.out/'privacy-policy/index.html').read_text())
+        self.build(**BASE);self.assertIn('"invites": false',(self.out/'assets/config.mjs').read_text());self.assertNotIn('Πρόσκληση: ο διαχειριστής',(self.out/'privacy-policy/index.html').read_text())
     def test_bad_values_are_refused(self):
         for bad in ({'ai':'true'},{'media':1},{'market':1},{'turnstileSiteKey':"x' https://evil.test"}):self.assertNotEqual(self.build(**BASE,**bad).returncode,0,bad)
     def test_csp_opens_for_turnstile_only_with_a_key(self):

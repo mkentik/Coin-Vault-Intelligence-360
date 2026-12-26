@@ -76,7 +76,7 @@ async function login(page, user) {
 }
 async function connect(page, user) {
   await login(page, user);
-  const agree = button(page, 'Συμφωνώ με την αποθήκευση στο cloud');
+  const agree = button(page, 'Ενεργοποίηση συγχρονισμού');
   const linkButton = button(page, 'Σύνδεση και συγχρονισμός');
   await agree.or(linkButton).waitFor();
   if (await agree.isVisible()) await agree.click();
@@ -106,7 +106,7 @@ run('an existing local collection moves to the cloud without losing anything', a
   await go(page, '/app/'); await add(page, 'Παλιό νόμισμα'); await add(page, 'Δεύτερο');
   const beforeText = await stored(page);
   await login(page, user);
-  await button(page, 'Συμφωνώ με την αποθήκευση στο cloud').click();
+  await button(page, 'Ενεργοποίηση συγχρονισμού').click();
   await page.getByText('υπάρχουν 2 αντικείμενα').waitFor();
   assert.deepEqual(await cloud(user), [], 'nothing is uploaded before the user says so');
   await button(page, 'Σύνδεση και συγχρονισμός').click();
@@ -180,7 +180,7 @@ run('a second account on the same device cannot see or receive the first account
   await button(page, 'Σύνδεση').waitFor();
   page.removeAllListeners('dialog'); page.on('dialog', d => d.accept());
   await login(page, second);
-  await button(page, 'Συμφωνώ με την αποθήκευση στο cloud').or(page.getByText('συλλογή άλλου λογαριασμού')).first().waitFor();
+  await button(page, 'Ενεργοποίηση συγχρονισμού').or(page.getByText('συλλογή άλλου λογαριασμού')).first().waitFor();
   await page.getByText('συλλογή άλλου λογαριασμού').waitFor();
   await go(page, '/app/'); await statusHas(page, 'άλλου λογαριασμού', '#cloud-status');
   assert.deepEqual(await cloud(second), []);
@@ -191,7 +191,8 @@ run('a second account on the same device cannot see or receive the first account
 
 run('sign out can remove the local copy; export and account deletion work', async () => {
   const user = await createUser('exp'), page = await device();
-  await go(page, '/app/'); await add(page, 'Για εξαγωγή');
+  await go(page, '/app/'); await page.locator('#item-form [name=value]').fill('5'); await add(page, 'Για εξαγωγή');
+  assert.ok(await stored(page, 'collectvista-history-v1'), 'the value history started');
   await connect(page, user);
   const [file] = await Promise.all([page.waitForEvent('download'), button(page, 'Εξαγωγή όλων των δεδομένων λογαριασμού').click()]);
   const data = JSON.parse(await readFile(await file.path(), 'utf8'));
@@ -199,6 +200,7 @@ run('sign out can remove the local copy; export and account deletion work', asyn
   await button(page, 'Αποσύνδεση').click();
   await button(page, 'Σύνδεση').waitFor();
   assert.equal(await stored(page), null);
+  assert.equal(await stored(page, 'collectvista-history-v1'), null, 'the next person on this device does not see it');
   assert.equal(await stored(page, 'coinvault-auth-v1'), null);
   await connect(page, user);
   await go(page, '/app/'); assert.deepEqual(await names(page), ['Για εξαγωγή'], 'restored from the cloud');
@@ -293,6 +295,20 @@ run('a bar with its details reaches a second device; a difference only in detail
   await b.getByRole('status').filter({hasText: 'Sync complete'}).first().waitFor();
   const [item] = (await rpc(await signIn(user.email), 'export_my_data')).data.vault_items;
   assert.deepEqual(item.details, {metal: 'rhodium', serial: 'FROM-B', bar_type: 'art'});
+});
+
+run('a sale with its purchase details reaches a second device, a backup and the conflict page', async () => {
+  const user = await createUser('sale'), a = await device(), b = await device(), f = page => page.locator('#item-form');
+  const details = {tags: 'δώρο', status: 'sold', quantity: 2, bought_on: '2024-05-06', buy_costs: 5, sold_price: 180.5};
+  await go(a, '/app/'); await f(a).getByText('Αγορά, ποσότητα και ετικέτες').click(); await f(a).getByLabel('Λίστα').selectOption('sold');
+  for (const k of ['tags', 'quantity', 'bought_on', 'buy_costs', 'sold_price']) await f(a).locator(`[name=${k}]`).fill(String(details[k]));
+  await f(a).getByLabel('Πόσα πουλήθηκαν').fill('2'); await add(a, 'Λίρα'); await connect(a, user); await connect(b, user);
+  await go(b, '/app/'); await b.locator('#filter-state').selectOption('sold'); await b.locator('#items article', {hasText: '180,50'}).getByText('6/5/2024').waitFor(); assert.deepEqual(JSON.parse(await stored(b)).items[0].details, details);
+  const file = b.waitForEvent('download'); await button(b, 'Εξαγωγή JSON').click(); assert.deepEqual(JSON.parse(await readFile(await (await file).path(), 'utf8')).items[0].details, details);
+  await go(a, '/app/'); await a.context().setOffline(true); await b.context().setOffline(true);
+  for (const [page, price] of [[a, '190'], [b, '200']]) { await page.locator('#filter-state').selectOption('sold'); await page.locator('#items article').getByRole('button', {name: 'Επεξεργασία'}).click(); await f(page).locator('[name=sold_price]').fill(price); await f(page).getByRole('button', {name: 'Αποθήκευση'}).click(); }
+  await a.context().setOffline(false); await statusHas(a, 'Ο συγχρονισμός ολοκληρώθηκε', '#cloud-status'); await b.context().setOffline(false); await statusHas(b, 'συγκρούσεις περιμένουν', '#cloud-status');
+  await go(b, '/account/'); await b.getByText(/Σε αυτή τη συσκευή: .*Πουλήθηκε για \(€\): 200/).waitFor(); await b.getByText(/Στο cloud: .*Πουλήθηκε για \(€\): 190/).waitFor();
 });
 
 run('signed in, the account and admin pages have no Greek left in English', async () => {

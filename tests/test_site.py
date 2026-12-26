@@ -18,6 +18,12 @@ CLOUD='SUPABASE_URL="https' in CONFIG
 AI,MARKET,MEDIA=(f'"{k}": true' in CONFIG for k in ('ai','market','media'))
 EXTRA=3*CLOUD+AI+MARKET+MEDIA
 class Site(unittest.TestCase):
+    def test_disclaimer_is_one_tap_away_from_every_page(self):
+        text=(ROOT/'privacy/index.html').read_text(encoding='utf-8')
+        self.assertIn('id="disclaimer"',text)
+        for part in ('Αποποίηση ευθύνης','Disclaimer','δεν πιστοποιεί γνησιότητα'):self.assertIn(part,text)
+        for f in ROOT.rglob('index.html'):self.assertIn('href="/privacy/#disclaimer"',f.read_text(encoding='utf-8'),f)
+
     def test_links(self):
         pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),15+EXTRA);self.assertEqual((ROOT/'market'/'index.html').exists(),MARKET);self.assertEqual((ROOT/'storage'/'index.html').exists(),MEDIA);self.assertEqual((ROOT/'ai'/'index.html').exists(),AI);self.assertEqual((ROOT/'valuation'/'index.html').exists(),CLOUD)
         all_links=set()
@@ -32,9 +38,15 @@ class Site(unittest.TestCase):
                     self.assertTrue(f.exists(),url)
         for url in ['https://www.facebook.com/share/g/1CVeZWr61K/','https://www.tiktok.com/@captain_collector.gr?_r=1&_t=ZS-9CRKBN9wcWy','https://www.instagram.com/captain_collector.gr?jplx=bjVwa25odDZjc2Ny','https://mkentik.gumroad.com/l/xrpzu']:
             self.assertIn(url,all_links)
+    def test_legal_pages(self):
+        for name in ('terms','privacy-policy'):
+            page=ROOT/name/'index.html'
+            if not page.exists():continue
+            text=page.read_text();self.assertIn('/assets/legal.js',text);self.assertIn('[ονοματεπώνυμο]',text)
+            self.assertNotIn('Ενημερώσεις με email',text)
     def test_precache(self):
         m=re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text())
-        paths=json.loads(m.group(1));self.assertEqual(len(paths),77+EXTRA);self.assertIn('/assets/import-csv.mjs',paths);self.assertIn('/assets/import-ui.mjs',paths)
+        paths=json.loads(m.group(1));self.assertEqual(len(paths),82+EXTRA);self.assertIn('/assets/import-csv.mjs',paths);self.assertIn('/assets/import-ui.mjs',paths)
         class Quiet(SimpleHTTPRequestHandler):
             def log_message(self,*args):pass
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))

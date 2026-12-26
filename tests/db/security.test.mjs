@@ -161,10 +161,10 @@ test('admin sees counts, never collection contents; actions are audited', async 
   assert.ok(!JSON.stringify(list).includes('PrivateName'));
   assert.deepEqual((await rest(boss, 'vault_items?select=*')).data, []);
 
-  assert.ok((await rpc(boss, 'admin_set_suspended', {p_user: u.id, p_suspended: true})).ok);
+  assert.ok((await rpc(boss, 'admin_set_suspended', {p_user: u.id, p_suspended: true, p_reason: 'Δοκιμή'})).ok);
   assert.ok(!(await sync(u, [item('b')])).ok, 'suspended cannot write');
   assert.equal((await rpc(u, 'export_my_data')).data.vault_items.length, 1, 'suspended can still export');
-  assert.ok(!(await rpc(boss, 'admin_set_suspended', {p_user: boss.id, p_suspended: true})).ok, 'not yourself');
+  assert.ok(!(await rpc(boss, 'admin_set_suspended', {p_user: boss.id, p_suspended: true, p_reason: 'Δοκιμή'})).ok, 'not yourself');
 
   const log = (await rpc(boss, 'admin_audit', {p_limit: 50})).data;
   assert.ok(['set_suspended'].every(a => log.some(l => l.action === a && l.target_id === u.id)));
