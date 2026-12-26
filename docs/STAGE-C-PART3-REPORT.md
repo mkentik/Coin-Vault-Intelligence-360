@@ -24,3 +24,6 @@ Status: built and tested locally, waiting for the owner's approval for staging. 
 
 ## Rollback
 No migration to undo. The previous pages refuse a collection that holds the new fields: nothing is erased, but it is not shown until this version returns.
+
+## Tests
+339 automated tests passed locally on 2026-12-26: 78 Node, 16 Python, 147 database, 98 browser (Chromium). After the last change (shorter labels and line breaks on the card) the Node, Python, phase 1 and CSV browser tests ran again; the database and the account tests did not. No check on a real device yet.

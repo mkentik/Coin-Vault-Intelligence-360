@@ -539,7 +539,7 @@ test('vault: a purchase in another currency and the provenance are typed, shown,
   await v('buy_currency').selectOption('USD'); await v('buy_rate').fill('1.09');
   await page.locator('#provenance-box summary').click(); await v('prev_owners').fill('Συλλογή Α, 1970\nΙδιωτική συλλογή'); await v('auction').fill('Οίκος, πώληση 12'); await v('lot').fill('345'); await v('auction_on').fill('1998-11-20'); await v('documents').fill('Τιμολόγιο');
   await save(); const text = (await card.innerText()).replace(/\u00a0/g, ' ');
-  for (const x of ['183,49 €', '200,00 USD', '1 € = 1,09 USD', 'Συλλογή Α, 1970', '20/11/1998', 'Δεν αποδεικνύει γνησιότητα']) assert.ok(text.includes(x), x + ' / ' + text);
+  for (const x of ['183,49 €', '200,00 USD', 'Ισοτιμία: 1 € = 1,09 USD', 'Συλλογή Α, 1970\nΙδιωτική συλλογή', 'Δημοπρασία: Οίκος', '20/11/1998', 'Δεν αποδεικνύει γνησιότητα']) assert.ok(text.includes(x), x + ' / ' + text);
   await page.reload(); await page.locator('#filter').fill('πώληση 12'); assert.equal(await card.count(), 1);
   await card.getByRole('button', {name: 'Επεξεργασία'}).click(); assert.equal(await v('prev_owners').inputValue(), 'Συλλογή Α, 1970\nΙδιωτική συλλογή'); assert.equal(await v('buy_rate').inputValue(), '1.09'); assert.ok(await page.locator('#provenance-box').evaluate(d => d.open));
   await v('buy_currency').selectOption(''); assert.equal(await v('buy_amount').isVisible(), false); await save();
