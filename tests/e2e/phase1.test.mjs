@@ -526,3 +526,23 @@ test('the encyclopedia and the marketplace list every category of the registry',
     for (const word of ['Παλλάδιο', 'Ρόδιο', 'Αναμνηστική']) assert.ok(text.includes(word), route + ' ' + word);
   }
 }));
+
+test('vault: a purchase in another currency and the provenance are typed, shown, edited and kept', () => withPage(async page => {
+  await page.goto(site.origin + '/app/'); const f = form(page), v = n => f.locator(`[name=${n}]`), card = page.locator('#items article'), save = () => f.getByRole('button', {name: 'Αποθήκευση'}).click();
+  await v('name').fill('Dollar 1881'); await page.locator('#purchase-box summary').click();
+  assert.equal(await v('buy_amount').isVisible(), false); assert.equal(await v('buy_rate').isVisible(), false);
+  await v('buy_currency').selectOption('USD'); await v('buy_amount').fill('200'); await v('value').fill('250');
+  await save(); await page.getByText('Για αγορά σε άλλο νόμισμα γράψε το νόμισμα').waitFor(); assert.equal(await stored(page), null, 'no rate and no euros: nothing is saved');
+  await v('buy_rate').fill('1.09'); assert.equal(await v('cost').inputValue(), '183.49'); assert.match(await page.locator('#item-gain').textContent(), /66,51/);
+  await v('cost').fill('190'); assert.equal(await v('buy_rate').inputValue(), '1.0526316');
+  await v('buy_currency').selectOption('GBP'); assert.equal(await v('buy_rate').inputValue(), '', 'the rate of another currency is not kept');
+  await v('buy_currency').selectOption('USD'); await v('buy_rate').fill('1.09');
+  await page.locator('#provenance-box summary').click(); await v('prev_owners').fill('Συλλογή Α, 1970\nΙδιωτική συλλογή'); await v('auction').fill('Οίκος, πώληση 12'); await v('lot').fill('345'); await v('auction_on').fill('1998-11-20'); await v('documents').fill('Τιμολόγιο');
+  await save(); const text = (await card.innerText()).replace(/\u00a0/g, ' ');
+  for (const x of ['183,49 €', '200,00 USD', 'Ισοτιμία: 1 € = 1,09 USD', 'Συλλογή Α, 1970\nΙδιωτική συλλογή', 'Δημοπρασία: Οίκος', '20/11/1998', 'Δεν αποδεικνύει γνησιότητα']) assert.ok(text.includes(x), x + ' / ' + text);
+  await page.reload(); await page.locator('#filter').fill('πώληση 12'); assert.equal(await card.count(), 1);
+  await card.getByRole('button', {name: 'Επεξεργασία'}).click(); assert.equal(await v('prev_owners').inputValue(), 'Συλλογή Α, 1970\nΙδιωτική συλλογή'); assert.equal(await v('buy_rate').inputValue(), '1.09'); assert.ok(await page.locator('#provenance-box').evaluate(d => d.open));
+  await v('buy_currency').selectOption(''); assert.equal(await v('buy_amount').isVisible(), false); await save();
+  const [saved] = JSON.parse(await stored(page)).items; assert.equal(saved.cost, 183.49); assert.deepEqual(saved.details, {prev_owners: 'Συλλογή Α, 1970\nΙδιωτική συλλογή', auction: 'Οίκος, πώληση 12', lot: '345', auction_on: '1998-11-20', documents: 'Τιμολόγιο'});
+  await page.setViewportSize({width: 375, height: 700}); await card.getByRole('button', {name: 'Επεξεργασία'}).click(); await page.locator('#purchase-box summary').click(); await v('buy_currency').selectOption('JPY'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}));

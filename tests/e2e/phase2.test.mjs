@@ -415,3 +415,24 @@ run('a device signed in before the second factor was added returns to the sign-i
   await button(page, 'Σύνδεση').waitFor({timeout: 15000});
   await statusHas(page, 'Η σύνδεση έληξε. Συνδέσου ξανά.');
 });
+
+run('a CSV import into a linked collection: the cloud is read first, a backup is required, everything reaches the account', async () => {
+  const user = await createUser('csv'), a = await device(), b = await device(), box = a.locator('#csv-import'), addNew = box.getByRole('button', {name: 'Προσθήκη νέων αντικειμένων'}), copy = box.getByRole('button', {name: 'Λήψη αντιγράφου JSON πριν την προσθήκη'});
+  await go(a, '/app/'); await add(a, 'Υπάρχει'); await connect(a, user); await connect(b, user);
+  const choose = async () => {
+    if (!await box.isVisible()) await a.locator('#csv-box summary').click();
+    await box.locator('input[type=file]').setInputFiles({name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('Title,Cost,Value\nΑπό Β,1,2\nΝέο 1,3,4\nΝέο 2,5,6')}); await box.getByText('3 γραμμές CSV.').waitFor();
+    await box.locator('select').nth(1).selectOption('unit'); await box.getByRole('button', {name: 'Προεπισκόπηση εισαγωγής'}).click();
+  };
+  await go(a, '/app/'); await statusHas(a, 'Ο συγχρονισμός ολοκληρώθηκε', '#cloud-status');
+  await go(b, '/app/'); await add(b, 'Από Β'); await cloudBecomes(user, ['Από Β', 'Υπάρχει']); // this device has not seen it yet
+  await a.context().setOffline(true); await choose(); await box.getByText('Πρώτα πρέπει να ολοκληρωθεί ο συγχρονισμός.').waitFor(); assert.ok(await addNew.isDisabled());
+  await a.context().setOffline(false); await choose(); await box.getByText('2 νέες εγγραφές · 1 πιθανές ομοιότητες').waitFor();
+  assert.ok(await addNew.isDisabled(), 'closed until the backup is downloaded');
+  const [file] = await Promise.all([a.waitForEvent('download'), copy.click()]); assert.equal(JSON.parse(await readFile(await file.path(), 'utf8')).items.length, 2);
+  await addNew.click(); await box.getByText('Προστέθηκαν 2 εγγραφές.').waitFor();
+  await cloudBecomes(user, ['Από Β', 'Νέο 1', 'Νέο 2', 'Υπάρχει']); await syncNow(b); await go(b, '/app/'); assert.equal((await names(b)).length, 4);
+  // Signed out, with the collection kept on the device: the import does not mix accounts.
+  await go(a, '/account/'); a.removeAllListeners('dialog'); a.on('dialog', d => d.dismiss()); await button(a, 'Αποσύνδεση').click(); await button(a, 'Σύνδεση').waitFor();
+  const before = await stored(a); await go(a, '/app/'); await choose(); await box.getByText('Η σύνδεση έληξε. Συνδέσου ξανά.').waitFor(); assert.ok(await addNew.isDisabled()); assert.equal(await stored(a), before);
+});

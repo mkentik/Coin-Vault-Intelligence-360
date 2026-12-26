@@ -1,5 +1,5 @@
 import {MAX_ITEMS, item, decode, encode, profit} from './model.mjs';
-import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags} from './records.mjs';
+import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check} from './records.mjs';
 import {duplicates} from './import-csv.mjs';
 import * as past from './history.mjs';
 import {mountImporter} from './import-ui.mjs';
@@ -7,7 +7,7 @@ import {category, fieldsFor} from './categories.mjs';
 import {metalValue, caratValue, comparables} from './valuation.mjs';
 import {L, put} from './i18n.mjs';
 import {FEATURES} from './config.mjs';
-import {configured, session, meta, MESSAGES} from './cloud.mjs';
+import {configured, session, meta, sync, message, MESSAGES} from './cloud.mjs';
 import * as photos from './photos.mjs';
 import {photoPanel, picture, ROLES} from './photos-ui.js';
 const key = 'coinvault-alpha-v1';
@@ -34,12 +34,13 @@ function changed() { window.dispatchEvent(new Event('vault:changed')); }
 
 // One labelled input for a field of the registry or a shared one.
 function control(f, value) {
-  const label = node('label'), input = node(f.type === 'select' ? 'select' : 'input');
+  const label = node('label'), input = node(f.type === 'select' ? 'select' : f.long ? 'textarea' : 'input');
   input.name = f.key;
   if (f.type === 'select') input.append(...[['', ...(f.empty ?? ['—', '—'])], ...f.options].map(o => option(...o)));
   else if (f.type === 'number' || f.type === 'money') Object.assign(input, {type: 'number', min: f.min, max: f.max, step: f.step});
   else if (f.type === 'date') input.type = 'date';
-  else input.maxLength = 120;
+  else input.maxLength = f.chars ?? 120;
+  if (f.long) input.rows = 2;
   input.value = value ?? '';
   label.append(node('span', [f.el, f.en]), input);
   return label;
@@ -52,11 +53,24 @@ function showFields(values = {}) {
 }
 // The fields that every category shares: which list, purchase, sale.
 function showCommon(values = {}) {
-  for (const [group, box] of [['list', 'list-fields'], ['purchase', 'purchase-fields'], ['sale', 'sale-fields']]) $(box).replaceChildren(...COMMON.filter(f => f.group === group).map(f => control(f, values[f.key])));
-  form.elements.sold_price.required = true; $('purchase-box').open = COMMON.some(f => f.group === 'purchase' && values[f.key] !== undefined); showSale();
+  for (const [group, box] of [['list', 'list-fields'], ['purchase', 'purchase-fields'], ['currency', 'currency-fields'], ['provenance', 'provenance-fields'], ['sale', 'sale-fields']]) $(box).replaceChildren(...COMMON.filter(f => f.group === group).map(f => control(f, values[f.key])));
+  form.elements.sold_price.required = true; for (const [box, groups] of [['purchase-box', ['purchase', 'currency']], ['provenance-box', ['provenance']]]) $(box).open = COMMON.some(f => groups.includes(f.group) && values[f.key] !== undefined);
+  showCurrency(); showSale();
 }
 // Hidden sale fields are disabled: they are neither required nor saved.
 function showSale() { const box = $('sale-box'); box.hidden = box.disabled = form.elements.status.value !== 'sold'; showPart(); }
+// The amount and the rate exist only for a currency other than the euro.
+function showCurrency() {
+  const on = !!form.elements.buy_currency.value;
+  for (const k of ['buy_amount', 'buy_rate']) { const x = form.elements[k]; x.disabled = !on; x.closest('label').hidden = !on; }
+  form.elements.buy_amount.required = on; $('currency-note').hidden = !on;
+}
+// The rate gives the euros. Euros that the person types give the rate.
+function convert(changed) {
+  if (!form.elements.buy_currency.value) return;
+  const amount = number('buy_amount'), fill = (name, v) => { if (Number.isFinite(v)) form.elements[name].value = v; };
+  if (changed === 'cost') fill('buy_rate', rateFor(amount, number('cost'))); else if (['buy_amount', 'buy_rate'].includes(changed)) fill('cost', toEuro(amount, number('buy_rate')));
+}
 // Several pieces are being sold now: the person says how many. A sale that is already recorded is not split again.
 function showPart() {
   const q = number('quantity'), was = rows.find(r => r.id === edit), part = $('part'), on = form.elements.status.value === 'sold' && Number.isInteger(q) && q > 1 && !(was && stateOf(was) === 'sold');
@@ -97,8 +111,14 @@ const shown = (f, v) => {
   const o = f.options?.find(x => x[0] === v);
   return o ? [o[1], o[2]] : f.type === 'date' ? [day(v, 'el-GR'), day(v, 'en-IE')] : f.type === 'money' ? fmt(v) : String(v);
 };
-const described = r => [...fieldsFor(r.category), ...COMMON.filter(f => !['status', 'sold_price'].includes(f.key))].filter(f => r.details[f.key] !== undefined)
-  .map(f => ({label: (f.short ?? [f.el, f.en]).map(x => x + ': '), value: shown(f, r.details[f.key])}));
+const inCurrency = (n, code, locale) => new Intl.NumberFormat(locale, {style: 'currency', currency: code, currencyDisplay: 'code'}).format(n);
+// The currency is part of the amount and of the rate, not a line of its own.
+const special = {
+  buy_amount: (v, d) => d.buy_currency ? ['el-GR', 'en-IE'].map(l => inCurrency(v, d.buy_currency, l)) : String(v),
+  buy_rate: (v, d) => ['el-GR', 'en-IE'].map(l => `1 € = ${new Intl.NumberFormat(l, {maximumSignificantDigits: 8}).format(v)} ${d.buy_currency ?? ''}`),
+};
+const described = r => [...fieldsFor(r.category), ...COMMON.filter(f => !['status', 'sold_price', 'buy_currency'].includes(f.key))].filter(f => r.details[f.key] !== undefined)
+  .map(f => ({label: (f.short ?? [f.el, f.en]).map(x => x + ': '), value: special[f.key]?.(r.details[f.key], r.details) ?? shown(f, r.details[f.key])}));
 const searchable = r => {
   const c = category(r.category);
   return [r.name, c.el, c.en, ...described(r).flatMap(d => [d.value].flat())].join(' ').toLocaleLowerCase('el');
@@ -139,6 +159,7 @@ function card(r) {
   if (state !== 'wish') outcome.append(node('span', ['Κέρδος / ζημία ', 'Profit / loss ']), net === null ? '—' : signed(net));
   const mark = {wish: [' · Επιθυμία', ' · Wish'], sold: [' · Πουλήθηκε', ' · Sold']}[state] ?? ['', ''];
   a.append(node('small', [c.el + mark[0], c.en + mark[1]]), node('h3', r.name), money, outcome, list);
+  if (COMMON.some(f => f.group === 'provenance' && r.details[f.key] !== undefined)) { const p = node('p', ['Η προέλευση είναι δική σου δήλωση. Δεν αποδεικνύει γνησιότητα.', 'The provenance is your own statement. It does not prove authenticity.']); p.className = 'muted'; a.append(p); }
   if (r.notes) a.append(node('p', r.notes));
   const [photo, panel] = FEATURES.media ? photoRow(r) : [];
   if (photo) a.append(photo);
@@ -219,8 +240,9 @@ form.addEventListener('submit', e => {
   try {
     const data = Object.fromEntries(new FormData(form));
     data.details = Object.fromEntries([...fieldsFor(data.category), ...COMMON].map(f => [f.key, data[f.key]]));
-    const r = item(data, edit || crypto.randomUUID());
-    if (r.details.sold_on && r.details.bought_on && r.details.sold_on < r.details.bought_on) throw Object.assign(new Error('Η πώληση δεν γίνεται πριν από την αγορά. Έλεγξε τις ημερομηνίες.'), {en: 'The sale cannot be before the purchase. Check the dates.'});
+    // A purchase in another currency with only the euros: the rate follows from them.
+    if (data.buy_currency && !data.buy_rate) { const rate = rateFor(number('buy_amount'), number('cost')); if (Number.isFinite(rate)) data.details.buy_rate = rate; }
+    const r = check(item(data, edit || crypto.randomUUID()));
     const old = rows.find(x => x.id === edit);
     if (old && stateOf(old) === 'sold' && stateOf(r) !== 'sold' && !confirm(L('Το αντικείμενο δεν θα είναι πια πουλημένο. Θα σβηστούν τα στοιχεία της πώλησης. Συνέχεια;', 'The item will no longer be sold. The sale details will be erased. Continue?'))) return;
     const n = partial(), made = n === null ? [r] : splitSale(r, n, crypto.randomUUID()).map(x => item(x, x.id)), total = r.details.quantity;
@@ -230,7 +252,8 @@ form.addEventListener('submit', e => {
   } catch (err) { report(err); }
 });
 form.elements.category.addEventListener('change', () => showFields());
-form.addEventListener('input', () => { showPart(); update(); });
+form.addEventListener('input', e => { convert(e.target.name); showPart(); update(); });
+$('currency-fields').addEventListener('change', e => { if (e.target.name === 'buy_currency') { form.elements.buy_rate.value = ''; showCurrency(); } }); // a rate belongs to one currency
 $('list-fields').addEventListener('change', () => { showSale(); update(); });
 $('comps').addEventListener('input', update);
 for (const [id, result] of [['use-metal', metal], ['use-carat', stone], ['use-comps', median]]) $(id).addEventListener('click', () => {
@@ -250,11 +273,12 @@ $('bulk-delete').addEventListener('click', () => {
   if (!confirm(L(`Οριστική διαγραφή ${ids.length} αντικειμένων${pictures ? ` και ${pictures} φωτογραφιών τους` : ''};`, `Permanently delete ${ids.length} items${pictures ? ` and their ${pictures} photos` : ''}?`))) return;
   try { save(rows.filter(r => !ids.includes(r.id))); if (FEATURES.media) photos.prune(ids).catch(report); say(`Διαγράφηκαν ${ids.length} αντικείμενα.`, `${ids.length} items deleted.`); } catch (e) { report(e); }
 });
-$('export').addEventListener('click', () => {
+function backup() {
   const u = URL.createObjectURL(new Blob([encode(rows, past.load())], {type: 'application/json'}));
   const a = document.createElement('a'); a.href = u; a.download = 'coinvault-backup.json'; a.click();
   setTimeout(() => URL.revokeObjectURL(u), 1000); say('Το αντίγραφο δημιουργήθηκε.', 'The backup was created.');
-});
+}
+$('export').addEventListener('click', backup);
 $('import').addEventListener('change', async e => {
   try {
     const f = e.target.files[0]; if (!f) return;
@@ -289,13 +313,27 @@ window.addEventListener('cv:lang', () => { render(); calc(); update(); });
 for (const id of ['sale', 'buy', 'fee', 'other']) $(id).addEventListener('input', calc);
 window.addEventListener('photos:changed', loadFirsts);
 showCommon(); showFields(); render(); calc(); loadFirsts();
-const canImportCSV=()=>available && !(configured && (session() || meta().userId));
+// Whose collection this is: 'local', or the id of the account it is linked to. Another account, or no sign-in, is refused.
+function owner(){
+ if(!available)throw Object.assign(Error('Η τοπική αποθήκευση δεν είναι διαθέσιμη.'),{en:'Local storage is unavailable.'});
+ const id=configured&&meta().userId;if(!id)return 'local';
+ const state=!session()?'not_signed_in':session().user.id!==id?'other-account':'';if(state){const [el,en]=MESSAGES[state];throw Object.assign(Error(el),{en});}
+ return id;
+}
+// A linked collection is brought up to date first: only then are the duplicates and the limit of records known.
+async function readyForImport(){
+ const id=owner();if(id==='local')return id;
+ const r=await sync();
+ if(r.state!=='ok'){const [el,en]=message(r.state);throw Object.assign(Error('Πρώτα πρέπει να ολοκληρωθεί ο συγχρονισμός. '+el),{en:'The sync must finish first. '+en});}
+ if(r.conflicts)throw Object.assign(Error('Λύσε πρώτα τις συγκρούσεις στη σελίδα Λογαριασμός.'),{en:'Resolve the conflicts on the Account page first.'});
+ return owner();
+}
 mountImporter($('csv-import'),{
  getRows:()=>rows,
  readSnapshot:()=>localStorage.getItem(key),
- canImport:canImportCSV,
+ owner, ready:readyForImport, backup,
  append:items=>{
-  if(!canImportCSV())throw Object.assign(Error('Η εισαγωγή δεν είναι διαθέσιμη.'),{en:'Import is unavailable.'});
+  owner();
   // Re-read the stored vault before appending, and validate the full proposed backup.
   const current=localStorage.getItem(key), prior=current?decode(current):[];
   if(encode(prior)!==encode(rows))throw Object.assign(Error('Η συλλογή άλλαξε. Κάνε νέα προεπισκόπηση.'),{en:'Collection changed. Preview again.'});

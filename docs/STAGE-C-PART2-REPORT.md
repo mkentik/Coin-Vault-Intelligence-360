@@ -26,3 +26,6 @@ Key `collectvista-history-v1` in the browser (`public/assets/history.mjs`) and t
 
 ## Rollback
 The previous pages read the same collection. They ignore the value history.
+
+## Public release
+On main since 2026-12-26 (merge dfc3854). The owner reported that all four steps of the check of the public page on the iPad passed. The new tools have not been checked on an Android device.

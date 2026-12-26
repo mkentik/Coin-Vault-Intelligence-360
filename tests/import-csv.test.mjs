@@ -32,3 +32,15 @@ test('a sold or wished record with every new field survives export and import',(
  const back=run(exportCSV(src),{amountMode:'total',quantityMode:'one'});assert.deepEqual(back.issues,[]);assert.deepEqual(back.items.map(({name,cost,value,details})=>({name,cost,value,details})),src.map(({name,cost,value,details})=>({name,cost,value,details})));});
 test('possible duplicates are owned records that look the same; a sold part is not one',()=>{
  const m=(id,name,d={})=>({id,name,category:cat,details:d});assert.deepEqual(duplicates([m('1','Λίρα',{year:1911}),m('2','Άλλο'),m('3','λιρα ',{year:1911}),m('4','Λίρα',{year:1912}),m('5','Λίρα',{year:1911,status:'sold'}),m('6','Λίρα',{year:1911,serial:'x'})]).map(x=>x.id),['1','3']);});
+
+test('a purchase in another currency: the euros are computed only from the amount and the rate of the file',()=>{
+ const h='Title;Quantity;Cost;Original currency;Original amount;Exchange rate\n',r=run(h+'A;1;;USD;200;1,09\nB;1;50;GBP;40;0,8\nC;1;;USD;200;\nD;1;5;;200;1\nE;1;5;XXX;200;1');
+ assert.deepEqual(r.items.map(x=>[x.name,x.cost,x.details]),[['A',183.49,{buy_currency:'USD',buy_amount:200,buy_rate:1.09}],['B',50,{buy_currency:'GBP',buy_amount:40,buy_rate:0.8}]]);
+ assert.deepEqual(r.issues.map(i=>i.row),[4,5,6]);assert.doesNotMatch(r.items[0].notes,/cost not supplied/);
+ const q=run(h+'A;3;;USD;100;1',{amountMode:'total'}).items;assert.deepEqual(q.map(x=>[x.cost,x.details.buy_amount]),[[33.34,33.34],[33.33,33.33],[33.33,33.33]]);
+ assert.deepEqual(run(h+'A;3;;USD;100;2',{amountMode:'unit',quantityMode:'one'}).items.map(x=>[x.cost,x.details.buy_amount]),[[150,300]]);
+ assert.equal(run('Title,Currency,Cost\nA,USD,5').issues.length,1,'an amount in another currency is never taken as euros');});
+test('provenance columns are read, a text that does not fit stays in the notes, and all of it is exported',()=>{
+ const src=run('Title,Provenance,Auction house,Lot,Auction date,Receipts\nA,"Συλλογή Α\nΒ",Οίκος,12,20/11/1998,Τιμολόγιο\nB,'+'x'.repeat(600)+',,,,');
+ assert.deepEqual(src.issues,[]);assert.deepEqual(src.items[0].details,{prev_owners:'Συλλογή Α\nΒ',auction:'Οίκος',lot:'12',auction_on:'1998-11-20',documents:'Τιμολόγιο'});
+ assert.equal(src.items[1].details.prev_owners,undefined);assert.match(src.items[1].notes,/x{600}/);assert.deepEqual(run(exportCSV(src.items)).items[0].details,src.items[0].details);});

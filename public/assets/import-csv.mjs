@@ -1,7 +1,7 @@
 // Offline CSV import. No network, credentials, or AI. Model validation is authoritative.
 import {item, MAX_ITEMS} from './model.mjs';
 import {CATEGORIES, fieldsFor} from './categories.mjs';
-import {COMMON as SHARED, isDate, stateOf} from './records.mjs';
+import {COMMON as SHARED, isDate, stateOf, toEuro, check} from './records.mjs';
 export const MAX_CSV_BYTES=2*1024*1024;
 // Every message has a Greek and an English text, like the messages of the model.
 const fail=(el,en)=>{throw Object.assign(new Error(el),{en});};
@@ -32,7 +32,9 @@ export function readCSV(raw){
 }
 const aliases={name:['title','name','coin name','nom','titre','ονομα','τιτλος','description'],category:['category','item type','type of item','categorie','κατηγορια'],cost:['cost','purchase price','price paid','acquisition price','purchase cost','prix achat','κοστος αγορας','τιμη αγορας'],value:['value','estimated value','market value','valuation','estimation','εκτιμηση','αξια'],notes:['notes','comment','comments','remarks','σημειωσεις'],quantity:['quantity','qty','quantite','ποσοτητα','bulkqty'],currency:['currency','purchase currency','devise','νομισμα'],country:['country','issuer','pays','emetteur','χωρα'],year:['year','annee','ετος'],mint:['mint','mint mark','mintmark','atelier','νομισματοκοπειο'],metal:['metal','composition','material','métal','μεταλλο'],weight_g:['weight','weight (g)','weight g','weight grams','poids','βαρος'],purity:['purity','fineness','καθαροτητα'],grade:['grade','grade score','condition grade','βαθμος'],cert_number:['certificate number','grade certificate number','cert number','certification number'],denomination:['denomination','denomination value','face value','ονομαστικη αξια'],serial:['serial','serial number','σειριακος αριθμος'],catalogue_ref:['catalogue ref','catalogue number','n#','numista id','numista number'],grading_company:['grading company','grading service'],condition:['condition','etat','κατασταση'],
  status:['status','list','λιστα'],bought_on:['purchase date','acquisition date','date acquired','date of purchase','date achat','ημερομηνια αγορας'],bought_from:['acquisition place','purchase place','bought from','seller','απο που αγοραστηκε'],buy_costs:['purchase fees','buy fees','εξοδα αγορας'],tags:['tag','labels','ετικετες'],
- sold_price:['sale price','selling price','price sold','sold for','τιμη πωλησης'],sold_on:['sale date','date sold','ημερομηνια πωλησης'],sell_costs:['sale fees','selling fees','εξοδα πωλησης']};
+ sold_price:['sale price','selling price','price sold','sold for','τιμη πωλησης'],sold_on:['sale date','date sold','ημερομηνια πωλησης'],buy_currency:['original currency','αρχικο νομισμα'],buy_amount:['original amount','original price','αρχικο ποσο'],buy_rate:['exchange rate','ισοτιμια'],
+ prev_owners:['provenance','previous owners','pedigree','προελευση','προηγουμενοι κατοχοι'],auction:['auction house','δημοπρασια'],lot:['lot number','auction lot','αριθμος λαχνου'],auction_on:['auction date','ημερομηνια δημοπρασιας'],documents:['receipts','εγγραφα','αποδειξεις'],
+ sell_costs:['sale fees','selling fees','εξοδα πωλησης']};
 const aliasMap=new Map(Object.entries(aliases).flatMap(([k,arr])=>[k,...arr].map(a=>[norm(a),k])));
 const common=['name','category','cost','value','notes','quantity','currency'];
 const shared=SHARED.filter(f=>f.key!=='quantity');
@@ -70,7 +72,7 @@ export function prepareImport(parsed,{mapping,defaultCategory,amountMode='unit',
    const category=mapped.category?cat(mapped.category):defaultCategory;if(!category)fail('Άγνωστη κατηγορία: '+mapped.category.slice(0,40),'Unknown category: '+mapped.category.slice(0,40));
    const q=mapped.quantity?whole(mapped.quantity):1;const one=quantityMode==='one',copies=one?1:q;if(q<1||(!one&&q>MAX_ITEMS))fail('Μη έγκυρη ποσότητα ή πάνω από το τοπικό όριο.','Invalid quantity or exceeds local capacity.');
    if(mapped.currency&&!['eur','€'].includes(norm(mapped.currency)))fail('Το ποσό δεν είναι σε ευρώ. Μετέτρεψέ το πριν από την εισαγωγή.','Non-EUR amount: convert explicitly before importing.');
-   const scale=one&&amountMode==='unit'?q:1,costs=money(mapped.cost)*scale,values=money(mapped.value)*scale,sums={},details=one&&q>1?{quantity:q}:{},fields=[...shared,...fieldsFor(category)];
+   const scale=one&&amountMode==='unit'?q:1,typed=money(mapped.cost)*scale,values=money(mapped.value)*scale,sums={},details=one&&q>1?{quantity:q}:{},fields=[...shared,...fieldsFor(category)];
    let extras=[];for(let i=0;i<line.length;i++)if(line[i].trim()&&!mapping[i])extras.push(parsed.headers[i]+': '+line[i].trim());
    for(const [key,val] of Object.entries(mapped)){
     if(common.includes(key)||!val)continue;const f=fields.find(x=>x.key===key);if(!f){extras.push(key+': '+val);continue;}
@@ -81,11 +83,14 @@ export function prepareImport(parsed,{mapping,defaultCategory,amountMode='unit',
     // 7,988 is a decimal in a file with semicolons. In other files it is kept as a note.
     else if(f.type==='number'&&/^-?[1-9]\d*,\d{3}$/.test(val)&&parsed.delimiter!==';')extras.push(f.en+': '+val);
     else if(f.type==='number')details[key]=numeric(val);
+    else if(f.chars&&val.length>f.chars)extras.push(f.en+': '+val); // nothing is cut
     else details[key]=val;
    }
    if(!details.status&&(details.sold_price!==undefined||details.sold_on))details.status='sold';
-   if(details.sold_on&&details.bought_on&&details.sold_on<details.bought_on)fail('Η πώληση δεν γίνεται πριν από την αγορά.','The sale cannot be before the purchase.');
-   if(!mapped.cost)extras.push('Purchase cost not supplied / Δεν δόθηκε κόστος αγοράς');if(!mapped.value)extras.push('Estimate not supplied / Δεν δόθηκε εκτίμηση');
+   check({details});
+   // Without a cost in euros, the amount and the rate of the file give it. Nothing is computed from a currency alone.
+   const known=mapped.cost||details.buy_amount,costs=mapped.cost?typed:details.buy_amount?Math.round(toEuro(details.buy_amount,details.buy_rate)*100):0;
+   if(!known)extras.push('Purchase cost not supplied / Δεν δόθηκε κόστος αγοράς');if(!mapped.value)extras.push('Estimate not supplied / Δεν δόθηκε εκτίμηση');
    if(copies>1)extras.push('Imported quantity / Ποσότητα CSV: '+q);
    const notes=[mapped.notes,...extras].filter(Boolean).join('\n');
    const share=(c,i)=>(amountMode==='total'?part(c,copies,i):c)/100;
@@ -94,7 +99,7 @@ export function prepareImport(parsed,{mapping,defaultCategory,amountMode='unit',
    const fp=fingerprint(first);if(existingKeys.has(fp)||incoming.has(fp)){similar.push({row:rowNo,quantity:q,name:first.name});if(!includeSimilar)continue;}
    if(existing.length+out.length+copies>MAX_ITEMS)fail('Όριο τοπικής συλλογής: '+MAX_ITEMS+' εγγραφές.','Local collection limit: '+MAX_ITEMS+' records.');
    const batch=Array.from({length:copies},(_,i)=>make(i,makeId()));
-   out.push(...batch);incoming.add(fp);expanded+=copies; if(!mapped.cost||!mapped.value)missing+=copies;
+   out.push(...batch);incoming.add(fp);expanded+=copies; if(!known||!mapped.value)missing+=copies;
   }catch(e){issues.push({row:rowNo,el:e.message,en:e.en??e.message});}
  }
  return {items:out,issues,similar,missing,expanded};
