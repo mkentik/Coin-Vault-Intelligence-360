@@ -1,6 +1,6 @@
 # Stage C, part 3: other currencies, provenance, CSV import with an account
 
-Status: on staging since 2026-12-26 with the owner's approval, the owner reported on 2026-12-26 that all five steps of the check passed. Not on main. Cost: 0 €. No migration, no new service, no external request.
+Status: on staging since 2026-12-26 with the owner's approval, the owner reported on 2026-12-26 that all five steps of the check passed. Accepted by the owner. On main since 2026-12-26, with accounts, invitations, photographs, marketplace and AI switched off. Cost: 0 €. No migration, no new service, no external request.
 
 ## What it adds
 - **Purchase in another currency:** currency (24 choices), amount, rate (how much 1 € bought). The amount and the rate give the cost in euros. Euros typed as the cost give the rate. The euro amount stays the one that every total uses. No rate is looked up. Choosing another currency empties the rate.
