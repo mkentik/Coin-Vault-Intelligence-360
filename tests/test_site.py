@@ -25,7 +25,7 @@ class Site(unittest.TestCase):
         for f in ROOT.rglob('index.html'):self.assertIn('href="/privacy/#disclaimer"',f.read_text(encoding='utf-8'),f)
 
     def test_links(self):
-        pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),15+EXTRA);self.assertEqual((ROOT/'market'/'index.html').exists(),MARKET);self.assertEqual((ROOT/'storage'/'index.html').exists(),MEDIA);self.assertEqual((ROOT/'ai'/'index.html').exists(),AI);self.assertEqual((ROOT/'valuation'/'index.html').exists(),CLOUD)
+        pages=list(ROOT.rglob('index.html'));self.assertEqual(len(pages),16+EXTRA);self.assertEqual((ROOT/'market'/'index.html').exists(),MARKET);self.assertEqual((ROOT/'storage'/'index.html').exists(),MEDIA);self.assertEqual((ROOT/'ai'/'index.html').exists(),AI);self.assertEqual((ROOT/'valuation'/'index.html').exists(),CLOUD)
         all_links=set()
         for p in pages:
             html=p.read_text();self.assertIn('noindex',html)
@@ -46,7 +46,7 @@ class Site(unittest.TestCase):
             self.assertNotIn('Ενημερώσεις με email',text)
     def test_precache(self):
         m=re.search(r'const FILES=(\[.*?\]);',(ROOT/'sw.js').read_text())
-        paths=json.loads(m.group(1));self.assertEqual(len(paths),82+EXTRA);self.assertIn('/assets/import-csv.mjs',paths);self.assertIn('/assets/import-ui.mjs',paths)
+        paths=json.loads(m.group(1));self.assertEqual(len(paths),87+EXTRA);self.assertIn('/assets/import-csv.mjs',paths);self.assertIn('/assets/import-ui.mjs',paths)
         class Quiet(SimpleHTTPRequestHandler):
             def log_message(self,*args):pass
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))

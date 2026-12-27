@@ -105,5 +105,5 @@ export function prepareImport(parsed,{mapping,defaultCategory,amountMode='unit',
  return {items:out,issues,similar,missing,expanded};
 }
 // CSV formula injection protection for user-entered text. Own JSON remains lossless.
-const cell=v=>{let s=String(v??'');if(typeof v!=='number'&&/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+export const cell=v=>{let s=String(v??'');if(typeof v!=='number'&&/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 export function exportCSV(rows){const keys=[...new Set(rows.flatMap(r=>Object.keys(r.details??{})))];return '\uFEFF'+[['Name','Category','Cost','Value','Notes',...keys],...rows.map(r=>[r.name,r.category,r.cost,r.value,r.notes,...keys.map(k=>r.details?.[k]??'')])].map(r=>r.map(cell).join(',')).join('\r\n');}

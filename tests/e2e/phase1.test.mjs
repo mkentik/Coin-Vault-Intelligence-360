@@ -71,7 +71,7 @@ const upload = (page, text, name = 'b.json') =>
 const backup = items => JSON.stringify({version: 1, items});
 const rec = (id, name) => ({id, name, category: 'Νομίσματα', cost: 1, value: 2, notes: ''});
 
-const ROUTES = ['/', '/knowledge/', '/blog/', '/books/', '/community/', '/marketplace/', '/pricing/', '/app/',
+const ROUTES = ['/', '/knowledge/', '/blog/', '/books/', '/community/', '/marketplace/', '/pricing/', '/app/', '/report/',
   '/privacy/', '/blog/first-collection/', '/blog/safe-trading/', '/blog/show-and-tell/', '/blog/valuation/'];
 const EXTERNAL = ['https://www.facebook.com/share/g/1CVeZWr61K/',
   'https://www.tiktok.com/@captain_collector.gr?_r=1&_t=ZS-9CRKBN9wcWy',
@@ -545,4 +545,42 @@ test('vault: a purchase in another currency and the provenance are typed, shown,
   await v('buy_currency').selectOption(''); assert.equal(await v('buy_amount').isVisible(), false); await save();
   const [saved] = JSON.parse(await stored(page)).items; assert.equal(saved.cost, 183.49); assert.deepEqual(saved.details, {prev_owners: 'Συλλογή Α, 1970\nΙδιωτική συλλογή', auction: 'Οίκος, πώληση 12', lot: '345', auction_on: '1998-11-20', documents: 'Τιμολόγιο'});
   await page.setViewportSize({width: 375, height: 700}); await card.getByRole('button', {name: 'Επεξεργασία'}).click(); await page.locator('#purchase-box summary').click(); await v('buy_currency').selectOption('JPY'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}));
+
+const REPORT_ITEMS = [
+  {id: 'a', name: 'Λίρα 1911', category: 'Νομίσματα', cost: 400, value: 480, notes: 'ιδιωτική σημείωση', details: {bought_on: '2024-05-06', bought_from: 'Οίκος Α', buy_costs: 10, quantity: 2, prev_owners: 'Συλλογή Β'}},
+  {id: 'b', name: 'Ρολόι', category: 'Ρολόγια', cost: 0, value: 900, notes: '', details: {}},
+  {id: 'c', name: 'Δραχμή', category: 'Νομίσματα', cost: 50, value: 60, notes: '', details: {status: 'sold', bought_on: '2024-01-01', sold_on: '2025-02-03', sold_price: 40, sell_costs: 5}},
+  {id: 'd', name: 'Στατήρας', category: 'Νομίσματα', cost: 0, value: 5000, notes: '', details: {status: 'wish'}}];
+test('reports: gaps lead to the record, the CSV follows the year and the language, the inventory prints alone', () => withPage(async page => {
+  const flat = async x => (await page.locator(x).innerText()).replace(/\u00a0/g, ' ');
+  await page.goto(site.origin + '/report/'); await page.getByText('Η συλλογή είναι άδεια.').waitFor(); assert.ok(await page.locator('#print').isDisabled()); assert.ok(await page.locator('#ledger').isDisabled());
+  await page.evaluate(items => localStorage.setItem('coinvault-alpha-v1', JSON.stringify({version: 1, items})), REPORT_ITEMS); await page.reload(); const before = await stored(page);
+  assert.match(await flat('#money'), /Αγορές: 3\s+460,00 €\s+Πωλήσεις, μετά τα έξοδα: 1\s+35,00 €\s+Αποτέλεσμα πωλήσεων, πριν φόρους\s+-15,00 €/); assert.match(await flat('#money-note'), /Αγορές με κόστος 0: 1\. Κινήσεις χωρίς ημερομηνία: 1/); assert.match(await flat('#paper'), /Ρολόι\s+1\s+—\s+900,00 €/);
+  await page.locator('#year').selectOption('2025'); assert.match(await flat('#money'), /Αγορές: 0/);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#ledger').click()]); assert.equal(file.suggestedFilename(), 'collectvista-purchases-sales-2025.csv');
+  const csv = await readFile(await file.path(), 'utf8'); assert.equal(csv.split('\r\n').length, 2); assert.match(csv, /"Πώληση";"03\/02\/2025";"Δραχμή";.*"-15,00"/);
+  const text = await flat('#paper'); for (const x of ['Ρολόι', 'Λίρα 1911', '410,00 €', '1.380,00 €', 'Οίκος Α', 'Συλλογή Β', 'δεν είναι εκτίμηση ειδικού']) assert.ok(text.includes(x), x); assert.doesNotMatch(text, /Δραχμή|Στατήρας|ιδιωτική σημείωση/);
+  await page.locator('#with-cost').uncheck(); await page.locator('#with-origin').uncheck(); await page.locator('#holder').fill('Δοκιμαστικό Όνομα'); await page.locator('#with-notes').check();
+  const less = await flat('#paper'); assert.doesNotMatch(less, /410,00|Οίκος Α|Συλλογή Β|Κόστος/); assert.match(less, /Κάτοχος: Δοκιμαστικό Όνομα/); assert.match(less, /ιδιωτική σημείωση/);
+  assert.ok(!JSON.stringify(await page.evaluate(() => ({...localStorage}))).includes('Δοκιμαστικό'), 'the name is not kept');
+  await page.evaluate(() => { window.print = () => { document.title = 'printed'; }; }); await page.locator('#print').click(); assert.equal(await page.title(), 'printed');
+  await page.emulateMedia({media: 'print'}); for (const x of ['.header', '.footer', '#gaps', '#money', '#print']) assert.equal(await page.locator(x).isVisible(), false, x); assert.ok(await page.locator('#paper').isVisible()); await page.emulateMedia({media: 'screen'});
+  await page.setViewportSize({width: 375, height: 700}); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await page.setViewportSize({width: 820, height: 1180});
+  await page.getByRole('button', {name: 'English'}).click(); assert.match(await flat('#paper'), /Collection inventory/); await page.getByRole('button', {name: 'Ελληνικά'}).click(); assert.equal(await stored(page), before, 'the reports never write the collection');
+  await page.getByText('Χωρίς κόστος αγοράς (1)').click(); await page.locator('#gaps details[open]').getByRole('link', {name: 'Ρολόι'}).click();
+  await page.waitForURL('**/app/'); assert.equal(await form(page).locator('[name=name]').inputValue(), 'Ρολόι'); await form(page).locator('[name=cost]').fill('700'); await form(page).getByRole('button', {name: 'Αποθήκευση'}).click();
+  await page.locator('#export + a').click(); await page.locator('#paper').getByText('Ρολόι').waitFor(); assert.equal(await page.getByText('Χωρίς κόστος αγοράς').count(), 0);
+}));
+
+test('reports: the PDF is made on the device, and the home screen application uses the share window instead of printing', () => withPage(async page => {
+  const many = [...REPORT_ITEMS, ...Array.from({length: 60}, (_, i) => ({id: 'n' + i, name: 'Γραμματόσημο ' + i, category: 'Γραμματόσημα', cost: 1, value: 2, notes: '', details: {}}))];
+  await page.goto(site.origin + '/report/'); await page.evaluate(items => localStorage.setItem('coinvault-alpha-v1', JSON.stringify({version: 1, items})), many); await page.reload();
+  assert.ok(await page.locator('#print').isVisible());
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#pdf').click()]); assert.match(file.suggestedFilename(), /^collectvista-inventory-\d{4}-\d\d-\d\d\.pdf$/);
+  const text = (await readFile(await file.path())).toString('latin1'); assert.ok(text.startsWith('%PDF-')); assert.ok(Number(text.match(/\/Count (\d+)/)[1]) >= 2, 'more than one page');
+  await page.addInitScript(() => { navigator.standalone = true; window.shared = []; navigator.canShare = d => d.files?.length === 1; navigator.share = async d => { window.shared.push([d.files[0].name, d.files[0].type, d.files[0].size]); if (window.shared.length === 3) throw new DOMException('', 'AbortError'); }; });
+  await page.reload(); assert.equal(await page.locator('#print').isVisible(), false, 'printing does nothing there'); await page.locator('#pdf').click(); await page.locator('#ledger').click();
+  const shared = await page.evaluate(() => window.shared); assert.deepEqual(shared.map(x => x[1].split(';')[0]), ['application/pdf', 'text/csv']); assert.ok(shared.every(x => x[2] > 100));
+  await page.locator('#pdf').click(); assert.equal(await page.locator('#report-status').textContent(), '', 'closing the share window is not an error');
 }));
