@@ -1,6 +1,6 @@
 # Stage C, part 5: auction and grading calculators
 
-Status: on staging since 2026-12-27 with the owner's approval; every step of the owner's check on the iPad passed that day. Not yet formally accepted. Not on main. Cost: 0 €. No migration, no new field, no new service, no request from the page.
+Status: on staging since 2026-12-27 with the owner's approval; every step of the owner's check on the iPad passed that day. Accepted by the owner that day, who also approved the merge into main. Cost: 0 €. No migration, no new field, no new service, no request from the page.
 
 ## What it adds
 A page `/calculators/`, opened from «Υπολογιστές» under the collection. It does not read or change the collection and keeps nothing.
