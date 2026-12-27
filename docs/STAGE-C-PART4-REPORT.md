@@ -22,3 +22,6 @@ A page `/report/`, opened from «Αναφορές» under the collection. It rea
 
 ## Rollback
 The previous pages read the same collection. Nothing to undo.
+
+## Tests
+344 automated tests passed locally on 2026-12-27: 82 Node, 16 Python, 147 database, 99 browser (Chromium). No check on a real device yet.
