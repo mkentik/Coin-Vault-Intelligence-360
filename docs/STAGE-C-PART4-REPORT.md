@@ -17,7 +17,7 @@ A page `/report/`, opened from «Αναφορές» under the collection. It rea
 
 ## Limits
 - No photographs in the inventory.
-- The PDF is made by the print window of the device. It was tested with Chromium only, not on an iPad or when the application is opened from the home screen.
+- «Αποθήκευση PDF» makes the file on the device. Its pages are pictures, so the text cannot be searched or copied. «Εκτύπωση» gives a PDF with text, where the browser can print.
 - Records with a quantity are one line. No tax is calculated.
 
 ## Rollback
@@ -25,3 +25,7 @@ The previous pages read the same collection. Nothing to undo.
 
 ## Tests
 344 automated tests passed locally on 2026-12-27: 82 Node, 16 Python, 147 database, 99 browser (Chromium). No check on a real device yet.
+
+## The owner's check on staging, 2026-12-27
+Steps 1 to 5 passed on the iPad. Step 6 failed: in the application opened from the home screen, nothing was printed or saved as PDF. The print command of a page does nothing there. Correction: a PDF made on the device (`pdf.mjs`) and handed to the share window, which can save or print it. The CSV goes the same way there, and the print button is hidden. The correction is tested in Chromium with a simulated home screen application, not yet on an iPad, and is not on staging.
+After the correction, the affected suites passed again: 84 Node, 16 Python and 36 browser tests of the public pages. The database and account suites were not repeated, because the correction touches only the reports page.

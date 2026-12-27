@@ -572,3 +572,15 @@ test('reports: gaps lead to the record, the CSV follows the year and the languag
   await page.waitForURL('**/app/'); assert.equal(await form(page).locator('[name=name]').inputValue(), 'Ρολόι'); await form(page).locator('[name=cost]').fill('700'); await form(page).getByRole('button', {name: 'Αποθήκευση'}).click();
   await page.locator('#export + a').click(); await page.locator('#paper').getByText('Ρολόι').waitFor(); assert.equal(await page.getByText('Χωρίς κόστος αγοράς').count(), 0);
 }));
+
+test('reports: the PDF is made on the device, and the home screen application uses the share window instead of printing', () => withPage(async page => {
+  const many = [...REPORT_ITEMS, ...Array.from({length: 60}, (_, i) => ({id: 'n' + i, name: 'Γραμματόσημο ' + i, category: 'Γραμματόσημα', cost: 1, value: 2, notes: '', details: {}}))];
+  await page.goto(site.origin + '/report/'); await page.evaluate(items => localStorage.setItem('coinvault-alpha-v1', JSON.stringify({version: 1, items})), many); await page.reload();
+  assert.ok(await page.locator('#print').isVisible());
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#pdf').click()]); assert.match(file.suggestedFilename(), /^collectvista-inventory-\d{4}-\d\d-\d\d\.pdf$/);
+  const text = (await readFile(await file.path())).toString('latin1'); assert.ok(text.startsWith('%PDF-')); assert.ok(Number(text.match(/\/Count (\d+)/)[1]) >= 2, 'more than one page');
+  await page.addInitScript(() => { navigator.standalone = true; window.shared = []; navigator.canShare = d => d.files?.length === 1; navigator.share = async d => { window.shared.push([d.files[0].name, d.files[0].type, d.files[0].size]); if (window.shared.length === 3) throw new DOMException('', 'AbortError'); }; });
+  await page.reload(); assert.equal(await page.locator('#print').isVisible(), false, 'printing does nothing there'); await page.locator('#pdf').click(); await page.locator('#ledger').click();
+  const shared = await page.evaluate(() => window.shared); assert.deepEqual(shared.map(x => x[1].split(';')[0]), ['application/pdf', 'text/csv']); assert.ok(shared.every(x => x[2] > 100));
+  await page.locator('#pdf').click(); assert.equal(await page.locator('#report-status').textContent(), '', 'closing the share window is not an error');
+}));

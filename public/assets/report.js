@@ -5,6 +5,7 @@ import {gaps, GAPS, years, totals, ledger, inventory} from './reports.mjs';
 import {paid} from './records.mjs';
 import {described, fmt, signed, day} from './describe.mjs';
 import {today} from './history.mjs';
+import {paperPDF} from './pdf.mjs';
 import {el, span} from './ui.mjs';
 import {put, lang} from './i18n.mjs';
 const KEY = 'coinvault-alpha-v1', $ = id => document.getElementById(id);
@@ -42,16 +43,30 @@ function paper() {
     span(['Οι εκτιμήσεις και τα στοιχεία είναι δηλώσεις του κατόχου. Ο κατάλογος δεν είναι εκτίμηση ειδικού, πιστοποίηση γνησιότητας ή απόδειξη κυριότητας.', 'The estimates and the details are statements of the owner. This inventory is not an expert valuation, a certificate of authenticity or proof of ownership.'], 'p'),
     ...t.groups.map(g => { const c = category(g.category); return el('section', {}, span([c.el, c.en], 'h3'), el('div', {className: 'scroll'}, el('table', {}, el('thead', {}, el('tr', {}, ...heads.map(h => span(h, 'th')))), el('tbody', {}, ...g.rows.map(line)),
       el('tfoot', {}, el('tr', {}, span(['Σύνολο κατηγορίας', 'Category total'], 'th'), span('', 'th'), ...(cost ? [span(fmt(g.cost), 'th')] : []), span(fmt(g.value), 'th')))))); }));
-  $('print').disabled = !t.count;
+  $('print').disabled = $('pdf').disabled = !t.count;
 }
 const known = x => x ? fmt(x) : '—'; // zero means that the amount was not given
 const draw = () => { missing(); money(); paper(); };
 $('year').addEventListener('input', money);
 for (const id of ['with-cost', 'with-origin', 'with-notes', 'holder']) $(id).addEventListener('input', paper);
+// On an iPad, an application opened from the home screen cannot print. There a file goes through the share window, which can save and print it.
+const home = navigator.standalone === true;
+$('print').hidden = home;
 $('print').addEventListener('click', () => window.print());
+async function save(data, name, type) {
+  const file = new File([data], name, {type});
+  if (home && navigator.canShare?.({files: [file]})) {
+    try { await navigator.share({files: [file]}); return; } catch (e) { if (e.name === 'AbortError') return; } // closed by the person
+  }
+  const url = URL.createObjectURL(file); el('a', {href: url, download: name}).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$('pdf').addEventListener('click', () => {
+  put($('report-status'), '');
+  try { save(paperPDF($('paper')), `collectvista-inventory-${today()}.pdf`, 'application/pdf'); }
+  catch { put($('report-status'), ['Το PDF δεν δημιουργήθηκε. Δοκίμασε την εκτύπωση από το Safari.', 'The PDF could not be made. Try printing from Safari.']); }
+});
 $('ledger').addEventListener('click', () => {
-  const url = URL.createObjectURL(new Blob([ledger(rows, $('year').value, lang())], {type: 'text/csv;charset=utf-8'}));
-  el('a', {href: url, download: `collectvista-purchases-sales${$('year').value ? '-' + $('year').value : ''}.csv`}).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  save(ledger(rows, $('year').value, lang()), `collectvista-purchases-sales${$('year').value ? '-' + $('year').value : ''}.csv`, 'text/csv;charset=utf-8');
 });
 addEventListener('storage', e => { if (e.key === KEY || e.key === null) { load(); draw(); } });
 addEventListener('cv:lang', draw); // amounts follow the language
