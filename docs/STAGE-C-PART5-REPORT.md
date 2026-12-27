@@ -20,3 +20,6 @@ A page `/calculators/`, opened from «Υπολογιστές» under the collect
 
 ## Rollback
 Remove the page and its link. No data is involved.
+
+## Tests
+353 automated tests passed locally on 2026-12-27: 89 Node, 16 Python, 147 database, 101 browser (Chromium). No check on a real device yet.
