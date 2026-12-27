@@ -4,6 +4,7 @@ import {duplicates} from './import-csv.mjs';
 import * as past from './history.mjs';
 import {mountImporter} from './import-ui.mjs';
 import {category, fieldsFor} from './categories.mjs';
+import {described, fmt, signed, day} from './describe.mjs';
 import {metalValue, caratValue, comparables} from './valuation.mjs';
 import {L, put} from './i18n.mjs';
 import {FEATURES} from './config.mjs';
@@ -13,8 +14,6 @@ import {photoPanel, picture, ROLES} from './photos-ui.js';
 const key = 'coinvault-alpha-v1';
 const $ = id => document.getElementById(id);
 const form = $('item-form');
-const fmt = x => new Intl.NumberFormat(L('el-GR', 'en-IE'), {style: 'currency', currency: 'EUR'}).format(x);
-const signed = x => (x > 0 ? '+' : '') + fmt(x);
 let rows = [], edit = null, available = true;
 const say = (el, en) => put($('status'), en === undefined ? el : [el, en]);
 const report = e => e.code && MESSAGES[e.code] ? say(...MESSAGES[e.code]) : e.en ? say(e.message, e.en) : say(e.message);
@@ -105,20 +104,6 @@ function start(r) {
   put($('form-heading'), ['Επεξεργασία αντικειμένου', 'Edit item']); $('cancel-edit').hidden = false; form.elements.name.focus();
 }
 
-// What a card shows for one detail: the label and the value, both translatable.
-const day = (iso, locale) => new Date(iso + 'T00:00:00Z').toLocaleDateString(locale, {timeZone: 'UTC'});
-const shown = (f, v) => {
-  const o = f.options?.find(x => x[0] === v);
-  return o ? [o[1], o[2]] : f.type === 'date' ? [day(v, 'el-GR'), day(v, 'en-IE')] : f.type === 'money' ? fmt(v) : String(v);
-};
-const inCurrency = (n, code, locale) => new Intl.NumberFormat(locale, {style: 'currency', currency: code, currencyDisplay: 'code'}).format(n);
-// The currency is part of the amount and of the rate, not a line of its own.
-const special = {
-  buy_amount: (v, d) => d.buy_currency ? ['el-GR', 'en-IE'].map(l => inCurrency(v, d.buy_currency, l)) : String(v),
-  buy_rate: (v, d) => ['el-GR', 'en-IE'].map(l => `1 € = ${new Intl.NumberFormat(l, {maximumSignificantDigits: 8}).format(v)} ${d.buy_currency ?? ''}`),
-};
-const described = r => [...fieldsFor(r.category), ...COMMON.filter(f => !['status', 'sold_price', 'buy_currency'].includes(f.key))].filter(f => r.details[f.key] !== undefined)
-  .map(f => ({label: (f.short ?? [f.el, f.en]).map(x => x + ': '), value: special[f.key]?.(r.details[f.key], r.details) ?? shown(f, r.details[f.key])}));
 const searchable = r => {
   const c = category(r.category);
   return [r.name, c.el, c.en, ...described(r).flatMap(d => [d.value].flat())].join(' ').toLocaleLowerCase('el');
@@ -313,6 +298,9 @@ window.addEventListener('cv:lang', () => { render(); calc(); update(); });
 for (const id of ['sale', 'buy', 'fee', 'other']) $(id).addEventListener('input', calc);
 window.addEventListener('photos:changed', loadFirsts);
 showCommon(); showFields(); render(); calc(); loadFirsts();
+// A link of the reports page opens one record for editing.
+function linkedItem() { const id = new URLSearchParams(location.hash.slice(1)).get('edit'), r = id && rows.find(x => x.id === id); if (!id) return; window.history.replaceState(null, '', location.pathname); if (r) start(r); }
+addEventListener('hashchange', linkedItem); linkedItem();
 // Whose collection this is: 'local', or the id of the account it is linked to. Another account, or no sign-in, is refused.
 function owner(){
  if(!available)throw Object.assign(Error('Η τοπική αποθήκευση δεν είναι διαθέσιμη.'),{en:'Local storage is unavailable.'});
