@@ -1,6 +1,6 @@
 # Stage C, part 4: reports
 
-Status: on staging since 2026-12-27 with the owner's approval; every step of the owner's check on the iPad passed. Not yet formally accepted. Not on main. Cost: 0 €. No migration, no new field, no new service, no request from the page.
+Status: on staging since 2026-12-27 with the owner's approval; every step of the owner's check on the iPad passed. Accepted by the owner that day, who also approved the merge into main. Cost: 0 €. No migration, no new field, no new service, no request from the page.
 
 ## What it adds
 A page `/report/`, opened from «Αναφορές» under the collection. It reads the collection of the device and never writes it.
