@@ -17,8 +17,11 @@ function load() {
 }
 const pick = r => el('a', {href: '/app/#edit=' + encodeURIComponent(r.id)}, span(r.name));
 function missing() {
-  const list = gaps(rows);
-  $('gaps').replaceChildren(...(list.length ? list.map(g => el('details', {}, span(GAPS[g.key].map(x => `${x} (${g.rows.length})`), 'summary'), el('ul', {}, ...g.rows.map(r => el('li', {}, pick(r)))))) : [span(rows.length ? ['Δεν λείπει κανένα από αυτά τα στοιχεία.', 'None of these details is missing.'] : ['Η συλλογή είναι άδεια.', 'The collection is empty.'], 'p')]));
+  const months = $('stale').value, list = gaps(rows, today(), Number(months)), old = $('gaps').querySelector('details[open]')?.dataset.key;
+  const title = {stale: [`Εκτίμηση παλιότερη από ${months} μήνες`, `Estimate older than ${months} months`]};
+  const line = (g, r) => el('li', {}, pick(r), ...(g.key === 'stale' ? [' · ', span([day(r.details.valued_on, 'el-GR'), day(r.details.valued_on, 'en-IE')])] : []));
+  $('gaps').replaceChildren(...(list.length ? list.map(g => el('details', {open: g.key === old}, span((title[g.key] ?? GAPS[g.key]).map(x => `${x} (${g.rows.length})`), 'summary'), el('ul', {}, ...g.rows.map(r => line(g, r))))) : [span(rows.length ? ['Δεν λείπει κανένα από αυτά τα στοιχεία.', 'None of these details is missing.'] : ['Η συλλογή είναι άδεια.', 'The collection is empty.'], 'p')]));
+  list.forEach((g, i) => { $('gaps').children[i].dataset.key = g.key; });
 }
 function money() {
   const box = $('year'), old = box.value, all = years(rows);
@@ -47,7 +50,7 @@ function paper() {
 }
 const known = x => x ? fmt(x) : '—'; // zero means that the amount was not given
 const draw = () => { missing(); money(); paper(); };
-$('year').addEventListener('input', money);
+$('year').addEventListener('input', money); $('stale').addEventListener('input', missing);
 for (const id of ['with-cost', 'with-origin', 'with-notes', 'holder']) $(id).addEventListener('input', paper);
 // On an iPad, an application opened from the home screen cannot print. There a file goes through the share window, which can save and print it.
 const home = navigator.standalone === true;

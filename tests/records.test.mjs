@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {item, encode, decode} from '../public/assets/model.mjs';
 import {diff, merge, toRow, fromRow} from '../public/assets/sync.mjs';
 import {CATEGORIES, fieldsFor} from '../public/assets/categories.mjs';
-import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check} from '../public/assets/records.mjs';
+import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check, dated} from '../public/assets/records.mjs';
 const make = (details = {}, o = {}) => item({name: 'x', category: 'Νομίσματα', cost: 100, value: 150, details, ...o}, o.id ?? 'a');
 const sold = (d = {}, o) => make({status: 'sold', sold_price: 200, ...d}, o);
 
@@ -86,4 +86,10 @@ test('provenance: longer texts, a lot and a date, kept through sync and backup',
 test('selling a part shares the amount in the other currency too', () => {
   const [a, b] = splitSale(make({status: 'sold', sold_price: 1, quantity: 3, buy_currency: 'USD', buy_amount: 100, buy_rate: 1, auction: 'x'}), 1, 'b');
   assert.deepEqual([a.details.buy_amount, b.details.buy_amount, a.details.buy_currency, b.details.buy_rate, a.details.auction], [66.67, 33.33, 'USD', 1, 'x']); assert.equal('buy_costs' in a.details, false);
+});
+test('the day of an estimate follows a new amount, never an unchanged one, and a typed date wins', () => {
+  const r = (value, valued_on, status) => ({value, details: {...(valued_on && {valued_on}), ...(status && {status})}}), on = (old, now) => dated(old, now, '2026-12-27').details.valued_on;
+  assert.equal(on(undefined, r(10)), '2026-12-27'); assert.equal(on(undefined, r(10, '2025-01-01')), '2025-01-01'); assert.equal(on(undefined, r(0)), undefined); assert.equal(on(undefined, r(5, undefined, 'sold')), undefined);
+  assert.equal(on(r(10, '2025-01-01'), r(11, '2025-01-01')), '2026-12-27'); assert.equal(on(r(10, '2025-01-01'), r(11, '2026-06-06')), '2026-06-06'); assert.equal(on(r(10, '2025-01-01'), r(10, '2025-01-01')), '2025-01-01');
+  assert.equal(on(r(10), r(10)), undefined, 'the age of an older record is not invented'); assert.equal(on(r(10, '2025-01-01'), r(0, '2025-01-01')), undefined); assert.equal(on(r(10, '2025-01-01', 'sold'), r(10, '2025-01-01', 'sold')), '2025-01-01');
 });

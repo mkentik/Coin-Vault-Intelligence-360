@@ -2,13 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {item} from '../public/assets/model.mjs';
+import {today} from '../public/assets/history.mjs';
 import {GAPS, gaps, events, years, ledger, totals, inventory} from '../public/assets/reports.mjs';
 const make = (name, details = {}, o = {}) => item({name, category: 'Νομίσματα', cost: 100, value: 150, details, ...o}, o.id ?? name);
 const lines = csv => csv.replace('\uFEFF', '').split('\r\n');
 
 test('gaps: each kind lists only owned records, and a filled field is never missing', () => {
-  const full = {bought_on: '2024-01-02', bought_from: 'x', documents: 'y', cert_number: 'z'};
-  const rows = [make('πλήρες', full), make('κενό', {}, {cost: 0, value: 0}), make('πουλημένο', {status: 'sold'}), make('επιθυμία', {status: 'wish'}), make('άλλο', {bought_on: '2024-01-02', bought_from: 'x', documents: 'y'}, {category: 'Άλλα'})];
+  const full = {bought_on: '2024-01-02', bought_from: 'x', documents: 'y', cert_number: 'z', valued_on: today()};
+  const rows = [make('πλήρες', full), make('κενό', {}, {cost: 0, value: 0}), make('πουλημένο', {status: 'sold'}), make('επιθυμία', {status: 'wish'}), make('άλλο', {bought_on: '2024-01-02', bought_from: 'x', documents: 'y', valued_on: today()}, {category: 'Άλλα'})];
   const g = gaps(rows); assert.deepEqual(g.map(x => [x.key, x.rows.map(r => r.name)]), ['cost', 'value', 'bought_on', 'bought_from', 'documents', 'certificate'].map(k => [k, ['κενό']]), 'a category without a certificate field does not miss one');
   assert.deepEqual(gaps([make('πλήρες', full)]), []); for (const [k, v] of Object.entries(GAPS)) assert.equal(v.length, 2, k);
 });
@@ -32,4 +33,11 @@ test('inventory: owned records by category, names in Greek order, exact totals',
   assert.deepEqual(inventory(rows).groups.map(g => [g.category, g.rows.map(r => r.name), g.cost, g.value]), [['Ρολόγια', ['ρολόι'], 100, 900], ['Νομίσματα', ['Ά', 'β'], 100.3, 300]]);
   assert.deepEqual(inventory([make('Α 10'), make('Α 2')]).groups[0].rows.map(r => r.name), ['Α 2', 'Α 10']); assert.equal(totals([make('x', {}, {cost: 0})], '').free, 1);
   assert.deepEqual([inventory(rows).count, inventory(rows).cost, inventory(rows).value], [3, 200.3, 1200]);
+});
+test('old estimates: the oldest first, counted from the day of the estimate; without a date the age is unknown', () => {
+  const v = (name, valued_on, o) => make(name, {bought_on: '2020-01-01', bought_from: 'x', documents: 'y', cert_number: 'z', ...(valued_on ? {valued_on} : {}), ...o?.details}, o?.item);
+  const rows = [v('όριο', '2026-02-28'), v('παλιό', '2026-02-27'), v('παλιότερο', '2020-05-05'), v('άγνωστο'), v('πουλημένο', '2020-01-01', {details: {status: 'sold'}}), v('μηδέν', '2020-01-01', {item: {value: 0}})];
+  const of = months => Object.fromEntries(gaps(rows, '2027-02-28', months).map(g => [g.key, g.rows.map(r => r.name)]));
+  assert.deepEqual(of(12), {value: ['μηδέν'], stale: ['παλιότερο', 'παλιό'], undated: ['άγνωστο']}); assert.deepEqual(of(24).stale, ['παλιότερο']);
+  assert.deepEqual(gaps([v('α', '2026-08-30')], '2027-02-28', 6), [], 'six months before the end of February');
 });
