@@ -71,7 +71,7 @@ const upload = (page, text, name = 'b.json') =>
 const backup = items => JSON.stringify({version: 1, items});
 const rec = (id, name) => ({id, name, category: 'Νομίσματα', cost: 1, value: 2, notes: ''});
 
-const ROUTES = ['/', '/knowledge/', '/blog/', '/books/', '/community/', '/marketplace/', '/pricing/', '/app/', '/report/',
+const ROUTES = ['/', '/knowledge/', '/blog/', '/books/', '/community/', '/marketplace/', '/pricing/', '/app/', '/report/', '/calculators/',
   '/privacy/', '/blog/first-collection/', '/blog/safe-trading/', '/blog/show-and-tell/', '/blog/valuation/'];
 const EXTERNAL = ['https://www.facebook.com/share/g/1CVeZWr61K/',
   'https://www.tiktok.com/@captain_collector.gr?_r=1&_t=ZS-9CRKBN9wcWy',
@@ -583,4 +583,20 @@ test('reports: the PDF is made on the device, and the home screen application us
   await page.reload(); assert.equal(await page.locator('#print').isVisible(), false, 'printing does nothing there'); await page.locator('#pdf').click(); await page.locator('#ledger').click();
   const shared = await page.evaluate(() => window.shared); assert.deepEqual(shared.map(x => x[1].split(';')[0]), ['application/pdf', 'text/csv']); assert.ok(shared.every(x => x[2] > 100));
   await page.locator('#pdf').click(); assert.equal(await page.locator('#report-status').textContent(), '', 'closing the share window is not an error');
+}));
+
+test('calculators: auction cost, highest bid and grading scenarios, without keeping anything', () => withPage(async page => {
+  const flat = async x => (await page.locator(x).innerText()).replace(/\u00a0/g, ' '), fill = async o => { for (const [k, v] of Object.entries(o)) await page.locator('#' + k).fill(v); };
+  await page.goto(site.origin + '/app/'); await page.locator('a[href="/calculators/"]').click(); await page.getByText('Γράψε την τιμή σφυριού.').waitFor(); const kept = await page.evaluate(() => JSON.stringify({...localStorage}));
+  await fill({hammer: '1000', premium: '20', platform: '3', vatFees: '24', shipping: '30', limit: '1315.20'});
+  assert.match(await flat('#bid-table'), /Προμήθεια οίκου\s+200,00 €/); assert.match(await flat('#bid-table'), /Τελικό κόστος\s+1\.315,20 €/); assert.equal(await flat('#bid-best'), '1.000,00 €');
+  await fill({rate: '0.8'}); assert.match(await flat('#bid-table'), /Τελικό κόστος\s+1\.315,20\s+Τελικό κόστος σε ευρώ\s+1\.644,00 €/); assert.equal(await flat('#bid-best'), '1.000,00');
+  await fill({limit: '20'}); assert.match(await flat('#bid-best'), /δεν φτάνει/); await fill({premium: '101'}); assert.equal(await flat('#bid-total'), 'Μη έγκυρη εισαγωγή'); assert.equal(await flat('#bid-table'), '');
+  await page.locator('#premium').fill(''); await page.locator('#premium').pressSequentially('e'); assert.equal(await flat('#bid-total'), 'Μη έγκυρη εισαγωγή', 'text that is not a number is not zero');
+  await fill({now: '100', 'grade-fee': '45', 'grade-post': '15', 'sell-fee': '10', price1: '300', chance1: '25', price2: '150', chance2: '50'});
+  assert.equal(await flat('#gain1'), '+120,00 €'); assert.equal(await flat('#gain2'), '-15,00 €'); assert.equal(await flat('#grade-even'), '166,67 €'); assert.equal(await flat('#grade-expected'), '—'); assert.match(await flat('#grade-note'), /άθροισμα 75,00%/);
+  await fill({price3: '90', chance3: '25'}); assert.equal(await flat('#grade-expected'), '+5,25 €');
+  await page.getByRole('button', {name: 'English'}).click(); assert.equal(await flat('#grade-expected'), '+€5.25'); assert.deepEqual(await greekLeft(page), []); await page.getByRole('button', {name: 'Ελληνικά'}).click();
+  await page.setViewportSize({width: 375, height: 700}); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const after = JSON.parse(await page.evaluate(() => JSON.stringify({...localStorage}))); delete after['cv-lang']; assert.deepEqual(after, JSON.parse(kept)); await page.reload(); assert.equal(await page.locator('#hammer').inputValue(), '');
 }));

@@ -54,3 +54,7 @@ fieldset{border:0;margin:0;padding:0;min-width:0}fieldset:disabled{opacity:.65}f
 /* Reports. On paper only the inventory remains, in dark text on white whatever the theme. */
 .paper table{width:100%;border-collapse:collapse}.paper td,.paper th{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid var(--line)}.paper td:not(:first-child),.paper th:not(:first-child){text-align:right;white-space:nowrap}.paper td{overflow-wrap:anywhere}.paper td div{font-size:.9rem;color:var(--muted);white-space:pre-line}.paper section{margin-top:22px}#gaps li{margin:6px 0}#gaps summary{min-height:44px;align-content:center}#report-status:empty{display:none}
 @media print{:root{color-scheme:light!important;font-size:11pt}body{background:#fff}.header,.footer,.skip,main>:not(.paper){display:none!important}main{padding:0!important;max-width:none!important}.paper .scroll{overflow:visible}.paper tr{break-inside:avoid}.paper h3{break-after:avoid}.paper tfoot{display:table-row-group}}
+/* Calculators */
+.cases input{min-width:6.5rem;width:100%}.cases td:last-child{white-space:nowrap;vertical-align:middle}#bid-table td:last-child,#bid-table th:last-child{text-align:right;white-space:nowrap}#bid-total:empty,#grade-note:empty{display:none}
+#auction,#grading{min-width:0}#auction .two,#grading .two{align-items:end}#auction h3{margin-top:22px}
+@media(max-width:670px){.cases input{min-width:3.9rem;padding:8px 6px}.cases th{font-size:.7rem;overflow-wrap:normal;word-break:normal}.cases td,.cases th{padding-right:.35rem}.cases td:last-child{font-size:.85rem}}
