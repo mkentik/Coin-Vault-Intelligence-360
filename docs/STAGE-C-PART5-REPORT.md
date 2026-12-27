@@ -1,6 +1,6 @@
 # Stage C, part 5: auction and grading calculators
 
-Status: built and tested locally, waiting for the owner's approval for staging. Not on staging. Not on main. Cost: 0 €. No migration, no new field, no new service, no request from the page.
+Status: on staging since 2026-12-27 with the owner's approval, waiting for the owner's check on a device. Not on main. Cost: 0 €. No migration, no new field, no new service, no request from the page.
 
 ## What it adds
 A page `/calculators/`, opened from «Υπολογιστές» under the collection. It does not read or change the collection and keeps nothing.
