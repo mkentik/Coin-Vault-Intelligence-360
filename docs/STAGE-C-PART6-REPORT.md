@@ -22,3 +22,6 @@ Numista does not publish the column names of its export, and no real file was av
 
 ## Rollback
 Removing the field from the code would make stored records with `valued_on` unreadable. Hide the inputs and keep the field.
+
+## Tests
+361 automated tests passed locally on 2026-12-27: 95 Node, 16 Python, 147 database, 103 browser (Chromium). No check on a real device yet.
