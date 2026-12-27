@@ -1,6 +1,6 @@
 # Stage C, part 5: auction and grading calculators
 
-Status: on staging since 2026-12-27 with the owner's approval, waiting for the owner's check on a device. Not on main. Cost: 0 €. No migration, no new field, no new service, no request from the page.
+Status: on staging since 2026-12-27 with the owner's approval; every step of the owner's check on the iPad passed that day. Not yet formally accepted. Not on main. Cost: 0 €. No migration, no new field, no new service, no request from the page.
 
 ## What it adds
 A page `/calculators/`, opened from «Υπολογιστές» under the collection. It does not read or change the collection and keeps nothing.
@@ -22,4 +22,4 @@ A page `/calculators/`, opened from «Υπολογιστές» under the collect
 Remove the page and its link. No data is involved.
 
 ## Tests
-353 automated tests passed locally on 2026-12-27: 89 Node, 16 Python, 147 database, 101 browser (Chromium). No check on a real device yet.
+353 automated tests passed locally on 2026-12-27: 89 Node, 16 Python, 147 database, 101 browser (Chromium). The owner's check on the iPad (staging) passed, all six steps. Android was not reported.
