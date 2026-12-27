@@ -1,6 +1,6 @@
 # Stage C, part 4: reports
 
-Status: on staging since 2026-12-27 with the owner's approval, waiting for the owner's check on a device. Not on main. Cost: 0 €. No migration, no new field, no new service, no request from the page.
+Status: on staging since 2026-12-27 with the owner's approval; every step of the owner's check on the iPad passed. Not yet formally accepted. Not on main. Cost: 0 €. No migration, no new field, no new service, no request from the page.
 
 ## What it adds
 A page `/report/`, opened from «Αναφορές» under the collection. It reads the collection of the device and never writes it.
@@ -27,5 +27,5 @@ The previous pages read the same collection. Nothing to undo.
 344 automated tests passed locally on 2026-12-27: 82 Node, 16 Python, 147 database, 99 browser (Chromium). No check on a real device yet.
 
 ## The owner's check on staging, 2026-12-27
-Steps 1 to 5 passed on the iPad. Step 6 failed: in the application opened from the home screen, nothing was printed or saved as PDF. The print command of a page does nothing there. Correction: a PDF made on the device (`pdf.mjs`) and handed to the share window, which can save or print it. The CSV goes the same way there, and the print button is hidden. The correction is tested in Chromium with a simulated home screen application, and is on staging since 2026-12-27 with the owner's approval. It waits for the owner's check on the iPad.
+Steps 1 to 5 passed on the iPad. Step 6 failed: in the application opened from the home screen, nothing was printed or saved as PDF. The print command of a page does nothing there. Correction: a PDF made on the device (`pdf.mjs`) and handed to the share window, which can save or print it. The CSV goes the same way there, and the print button is hidden. The correction is tested in Chromium with a simulated home screen application, and is on staging since 2026-12-27 with the owner's approval. The owner's second check on the iPad passed on 2026-12-27, all steps: PDF, print and CSV from the home screen application, and both buttons in Safari.
 After the correction, the affected suites passed again: 84 Node, 16 Python and 36 browser tests of the public pages. The database and account suites were not repeated, because the correction touches only the reports page.
