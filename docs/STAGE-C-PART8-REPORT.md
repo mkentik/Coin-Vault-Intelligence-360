@@ -25,4 +25,4 @@ In the public version the collection exists only on the device. The application 
 - A backup does not hold photographs.
 
 ## Tests
-Results below when the run is complete. Not checked on a real device yet.
+2026-12-28: 376 automated tests passed (106 Node, 16 Python, 147 database, 107 browser), 0 failed. The share window was tested only with a simulated one. Not checked on a real device yet.
