@@ -7,6 +7,8 @@ const CURRENCIES = [['USD', 'Δολάριο ΗΠΑ', 'US dollar'], ['GBP', 'Λί
 export const COMMON = [
   {key: 'status', el: 'Λίστα', en: 'List', type: 'select', group: 'list', empty: ['Στη συλλογή μου', 'In my collection'], options: [['wish', 'Επιθυμία, δεν το έχω ακόμα', 'Wish, I do not have it yet'], ['sold', 'Πουλήθηκε', 'Sold']]},
   {key: 'quantity', el: 'Ποσότητα', en: 'Quantity', type: 'number', integer: true, group: 'purchase', min: 1, max: 100000, step: '1'},
+  // Zero means that an amount is not known, unless this field says that zero is right, e.g. a gift. The form sets it, no input shows it.
+  {key: 'true_zero', el: 'Ποσό που είναι πράγματι 0', en: 'Amount that really is 0', type: 'select', group: 'amounts', options: [['cost', 'Κόστος', 'Cost'], ['value', 'Εκτίμηση', 'Estimate'], ['both', 'Κόστος και εκτίμηση', 'Cost and estimate']]},
   {key: 'valued_on', el: 'Έλεγχος αξίας στις', en: 'Value checked on', type: 'date', group: 'estimate'},
   {key: 'bought_on', el: 'Ημερομηνία αγοράς', en: 'Purchase date', type: 'date', group: 'purchase'},
   {key: 'bought_from', el: 'Από πού αγοράστηκε', en: 'Bought from', type: 'text', group: 'purchase'},
@@ -29,10 +31,18 @@ export const isDate = v => { const t = /^\d{4}-\d\d-\d\d$/.test(v) ? new Date(v 
 const cents = x => Math.round((x ?? 0) * 100), sum = (rows, f) => rows.reduce((t, r) => t + cents(f(r)), 0) / 100;
 export const stateOf = r => r.details?.status ?? 'owned';
 export const paid = r => (cents(r.cost) + cents(r.details?.buy_costs)) / 100;
-// Profit or loss. Null when it is not known: a wish, or a sale without a price.
+// Is this amount known? k: 'cost' or 'value'.
+export const knows = (r, k) => r[k] > 0 || [k, 'both'].includes(r.details?.true_zero);
+export const UNKNOWN = ['Άγνωστο', 'Unknown'];
+// typed: which of the two amounts the person wrote. A zero that was written is a true zero, an empty field is an unknown amount.
+export function withZeros(r, typed) {
+  const {true_zero, ...rest} = r.details, zeros = ['cost', 'value'].filter(k => typed[k] && !r[k]);
+  return {...r, details: zeros.length ? {...rest, true_zero: zeros.length === 2 ? 'both' : zeros[0]} : rest};
+}
+// Profit or loss. Null when it is not known: a wish, a sale without a price, or an unknown cost or estimate.
 export function result(r) {
   const d = r.details ?? {}, state = stateOf(r);
-  if (state === 'wish' || (state === 'sold' && d.sold_price === undefined)) return null;
+  if (state === 'wish' || !knows(r, 'cost') || (state === 'sold' ? d.sold_price === undefined : !knows(r, 'value'))) return null;
   return (state === 'sold' ? cents(d.sold_price) - cents(d.sell_costs) - cents(paid(r)) : cents(r.value) - cents(paid(r))) / 100;
 }
 export function tagsOf(r) {
@@ -40,15 +50,17 @@ export function tagsOf(r) {
   for (const t of (r.details?.tags ?? '').split(',').map(x => x.trim())) if (t && !seen.has(t.toLocaleLowerCase('el'))) seen.set(t.toLocaleLowerCase('el'), t);
   return [...seen.values()];
 }
+const lacking = (rows, k) => rows.filter(r => !knows(r, k)).length;
 // The collection is what the member owns now. Sold items count only in the sales result.
 export function collection(rows) {
-  const by = s => rows.filter(r => stateOf(r) === s), owned = by('owned'), sold = by('sold'), priced = sold.filter(r => result(r) !== null);
-  return {owned: owned.length, sold: sold.length, wish: by('wish').length, cost: sum(owned, paid), value: sum(owned, r => r.value), realized: sum(priced, result), unpriced: sold.length - priced.length};
+  const by = s => rows.filter(r => stateOf(r) === s), owned = by('owned'), sold = by('sold'), done = sold.filter(r => result(r) !== null), both = owned.filter(r => result(r) !== null), unpriced = sold.filter(r => r.details.sold_price === undefined).length;
+  return {owned: owned.length, sold: sold.length, wish: by('wish').length, cost: sum(owned, paid), value: sum(owned, r => r.value), realized: sum(done, result), unpriced, uncosted: sold.length - done.length - unpriced,
+    noCost: lacking(owned, 'cost'), noValue: lacking(owned, 'value'), gain: sum(both, result), counted: both.length}; // the gain counts only what has both amounts
 }
 export function byCategory(rows) {
   const groups = new Map();
   for (const r of rows) if (stateOf(r) === 'owned') groups.set(r.category, [...(groups.get(r.category) ?? []), r]);
-  return [...groups].map(([category, list]) => ({category, count: list.length, cost: sum(list, paid), value: sum(list, r => r.value)})).sort((a, b) => b.value - a.value);
+  return [...groups].map(([category, list]) => ({category, count: list.length, cost: sum(list, paid), value: sum(list, r => r.value), noValue: lacking(list, 'value')})).sort((a, b) => b.value - a.value);
 }
 const positive = (...all) => all.every(x => Number.isFinite(x) && x > 0);
 export const toEuro = (amount, rate) => positive(amount, rate) ? Math.round(amount / rate * 100) / 100 : NaN;
@@ -77,7 +89,7 @@ export function splitSale(r, n, id) {
 // The day of an estimate. A new amount gets today, unless the person typed another date. An unchanged amount keeps what it had, also nothing.
 export function dated(old, r, today) {
   const {valued_on, ...rest} = r.details, set = d => ({...r, details: {...rest, ...(d && {valued_on: d})}});
-  if (!r.value) return set(); if (old ? old.value === r.value : stateOf(r) === 'sold') return r;
+  if (!knows(r, 'value')) return set(); if (old ? old.value === r.value && knows(old, 'value') : stateOf(r) === 'sold') return r;
   return set(valued_on && valued_on !== old?.details.valued_on ? valued_on : today);
 }
 const retag = (r, list) => { const {tags, ...rest} = r.details, text = list.join(', '); return {...r, details: text ? {...rest, tags: text} : rest}; };

@@ -25,7 +25,7 @@ test('metal: only a clear composition is read; plated, mixed and unknown ones st
   for (const c of ['Silver plated', 'Copper-nickel (75% Cu, 25% Ni)', 'Nickel silver', 'Billon (.465 silver)', 'Brass']) assert.deepEqual(of(c), [undefined, undefined, c]);
 });
 test('missing prices, other currencies, extra columns and other files', () => {
-  const r = run([coin({Title: 'A'})]); assert.equal(r.missing, 1); assert.match(r.items[0].notes, /cost not supplied/);
+  const r = run([coin({Title: 'A'})]); assert.equal(r.missing, 1); assert.equal(r.items[0].notes, '');
   const usd = HEAD.map(h => h === 'Buying price (EUR)' ? 'Buying price (USD)' : h), x = run([coin({Title: 'A', 'Buying price (EUR)': 40})], usd).items[0]; assert.equal(x.cost, 0); assert.match(x.notes, /Buying price \(USD\): 40/, 'dollars are never taken as euros');
   const more = run([[...coin({Title: 'A', 'Buying price (EUR)': 5}), 3, 'z']], [...HEAD, 'Quantity', 'My column']).items[0]; assert.equal(more.details.quantity, 3); assert.match(more.notes, /My column: z/);
   const other = readCSV('Title,Currency,Cost\nA,EUR,5'); assert.equal(fromNumista(other), other, 'another file is not touched'); assert.ok(fromNumista(readCSV(csv([coin({Title: 'A'})]))).numista);

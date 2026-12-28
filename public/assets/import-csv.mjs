@@ -1,7 +1,7 @@
 // Offline CSV import. No network, credentials, or AI. Model validation is authoritative.
 import {item, MAX_ITEMS} from './model.mjs';
 import {CATEGORIES, fieldsFor} from './categories.mjs';
-import {COMMON as SHARED, isDate, stateOf, toEuro, check} from './records.mjs';
+import {COMMON as SHARED, isDate, stateOf, toEuro, check, knows, withZeros} from './records.mjs';
 export const MAX_CSV_BYTES=2*1024*1024;
 // Every message has a Greek and an English text, like the messages of the model.
 const fail=(el,en)=>{throw Object.assign(new Error(el),{en});};
@@ -31,7 +31,7 @@ export function readCSV(raw){
  return candidates[0];
 }
 const aliases={name:['title','name','coin name','nom','titre','ονομα','τιτλος','description'],category:['category','item type','type of item','categorie','κατηγορια'],cost:['cost','purchase price','price paid','acquisition price','purchase cost','prix achat','κοστος αγορας','τιμη αγορας'],value:['value','estimated value','market value','valuation','estimate','estimation','εκτιμηση','αξια'],notes:['notes','comment','comments','remarks','σημειωσεις'],quantity:['quantity','qty','quantite','ποσοτητα','bulkqty'],currency:['currency','purchase currency','devise','νομισμα'],country:['country','issuer','pays','emetteur','χωρα'],year:['year','annee','ετος'],mint:['mint','mint mark','mintmark','atelier','νομισματοκοπειο'],metal:['metal','composition','material','métal','μεταλλο'],weight_g:['weight','weight (g)','weight g','weight grams','poids','βαρος'],purity:['purity','fineness','καθαροτητα'],grade:['grade','grade score','condition grade','βαθμος'],cert_number:['certificate number','grade certificate number','cert number','certification number'],denomination:['denomination','denomination value','face value','ονομαστικη αξια'],serial:['serial','serial number','σειριακος αριθμος'],catalogue_ref:['catalogue ref','catalogue number','n#','numista id','numista number'],grading_company:['grading company','grading service'],condition:['condition','etat','κατασταση'],
- status:['status','list','λιστα'],valued_on:['value checked on','ελεγχος αξιας στις','estimate date','valuation date','ημερομηνια εκτιμησης'],bought_on:['purchase date','acquisition date','date acquired','date of purchase','date achat','ημερομηνια αγορας'],bought_from:['acquisition place','purchase place','bought from','seller','απο που αγοραστηκε'],buy_costs:['purchase fees','buy fees','εξοδα αγορας'],tags:['tag','labels','ετικετες'],
+ true_zero:[],status:['status','list','λιστα'],valued_on:['value checked on','ελεγχος αξιας στις','estimate date','valuation date','ημερομηνια εκτιμησης'],bought_on:['purchase date','acquisition date','date acquired','date of purchase','date achat','ημερομηνια αγορας'],bought_from:['acquisition place','purchase place','bought from','seller','απο που αγοραστηκε'],buy_costs:['purchase fees','buy fees','εξοδα αγορας'],tags:['tag','labels','ετικετες'],
  sold_price:['sale price','selling price','price sold','sold for','τιμη πωλησης'],sold_on:['sale date','date sold','ημερομηνια πωλησης'],buy_currency:['original currency','αρχικο νομισμα'],buy_amount:['original amount','original price','αρχικο ποσο'],buy_rate:['exchange rate','ισοτιμια'],
  prev_owners:['provenance','previous owners','pedigree','προελευση','προηγουμενοι κατοχοι'],auction:['auction house','δημοπρασια'],lot:['lot number','auction lot','αριθμος λαχνου'],auction_on:['auction date','ημερομηνια δημοπρασιας'],documents:['receipts','εγγραφα','αποδειξεις'],
  sell_costs:['sale fees','selling fees','εξοδα πωλησης']};
@@ -88,18 +88,19 @@ export function prepareImport(parsed,{mapping,defaultCategory,amountMode='unit',
    }
    if(!details.status&&(details.sold_price!==undefined||details.sold_on))details.status='sold';
    check({details});
+   // A zero in a file is not known to be right, so it stays unknown unless the file says so (true_zero, in our own export).
    // Without a cost in euros, the amount and the rate of the file give it. Nothing is computed from a currency alone.
-   const known=mapped.cost||details.buy_amount,costs=mapped.cost?typed:details.buy_amount?Math.round(toEuro(details.buy_amount,details.buy_rate)*100):0;
-   if(!known)extras.push('Purchase cost not supplied / Δεν δόθηκε κόστος αγοράς');if(!mapped.value)extras.push('Estimate not supplied / Δεν δόθηκε εκτίμηση');
+   const costs=mapped.cost?typed:details.buy_amount?Math.round(toEuro(details.buy_amount,details.buy_rate)*100):0;
    if(copies>1)extras.push('Imported quantity / Ποσότητα CSV: '+q);
    const notes=[mapped.notes,...extras].filter(Boolean).join('\n');
    const share=(c,i)=>(amountMode==='total'?part(c,copies,i):c)/100;
-   const make=(i,id)=>item({name:mapped.name,category,notes,cost:share(costs,i),value:share(values,i),details:{...details,...Object.fromEntries(Object.entries(sums).map(([k,c])=>[k,share(c,i)]))}},id);
+   const zero=k=>[k,'both'].includes(details.true_zero);
+   const make=(i,id)=>withZeros(item({name:mapped.name,category,notes,cost:share(costs,i),value:share(values,i),details:{...details,...Object.fromEntries(Object.entries(sums).map(([k,c])=>[k,share(c,i)]))}},id),{cost:zero('cost'),value:zero('value')});
    const first=make(0,'preview');
    const fp=fingerprint(first);if(existingKeys.has(fp)||incoming.has(fp)){similar.push({row:rowNo,quantity:q,name:first.name});if(!includeSimilar)continue;}
    if(existing.length+out.length+copies>MAX_ITEMS)fail('Όριο τοπικής συλλογής: '+MAX_ITEMS+' εγγραφές.','Local collection limit: '+MAX_ITEMS+' records.');
    const batch=Array.from({length:copies},(_,i)=>make(i,makeId()));
-   out.push(...batch);incoming.add(fp);expanded+=copies; if(!known||!mapped.value)missing+=copies;
+   out.push(...batch);incoming.add(fp);expanded+=copies; if(!knows(first,'cost')||!knows(first,'value'))missing+=copies;
   }catch(e){issues.push({row:rowNo,el:e.message,en:e.en??e.message});}
  }
  return {items:out,issues,similar,missing,expanded};

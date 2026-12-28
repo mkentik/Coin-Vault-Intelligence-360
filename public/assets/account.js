@@ -7,7 +7,7 @@ import {L, put} from './i18n.mjs';
 import * as photos from './photos.mjs';
 import {photoPanel, sendNew} from './photos-ui.js';
 import {category, fieldsFor} from './categories.mjs';
-import {COMMON} from './records.mjs';
+import {COMMON, UNKNOWN} from './records.mjs';
 import {HISTORY, load as loadHistory} from './history.mjs';
 import {FEATURES, SIGNUP_OPEN, TERMS_VERSION} from './config.mjs';
 import {captcha} from './turnstile.mjs';
@@ -102,11 +102,11 @@ function conflictCard(m) {
   // One line per side, with the category details, so that a difference only in them is visible too.
   const show = x => ['el', 'en'].map((l, i) => {
     if (!x) return ['διαγραμμένο', 'deleted'][i];
-    const money = c => euro(c, ['el-GR', 'en-IE'][i]);
+    const money = (k, c) => c || [k, 'both'].includes(x.details?.true_zero) ? euro(c, ['el-GR', 'en-IE'][i]) : UNKNOWN[i].toLowerCase();
     const extra = [...fieldsFor(x.category), ...COMMON].filter(f => x.details?.[f.key] !== undefined)
       .map(f => `${f[l]}: ${f.options?.find(o => o[0] === x.details[f.key])?.[i + 1] ?? x.details[f.key]}`);
-    return [x.name, category(x.category)?.[l] ?? x.category, `${['κόστος', 'cost'][i]} ${money(x.cost_cents ?? Math.round(x.cost * 100))}`,
-      `${['εκτίμηση', 'estimate'][i]} ${money(x.value_cents ?? Math.round(x.value * 100))}`, ...extra].join(' · ');
+    return [x.name, category(x.category)?.[l] ?? x.category, `${['κόστος', 'cost'][i]} ${money('cost', x.cost_cents ?? Math.round(x.cost * 100))}`,
+      `${['εκτίμηση', 'estimate'][i]} ${money('value', x.value_cents ?? Math.round(x.value * 100))}`, ...extra].join(' · ');
   });
   const side = (greek, english, x) => { const [a, b] = show(x); return para(greek + a, english + b); };
   const mine = new Map(localItems().map(i => [i.id, i]));

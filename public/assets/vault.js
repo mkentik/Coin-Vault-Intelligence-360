@@ -1,5 +1,5 @@
 import {MAX_ITEMS, item, decode, encode, profit} from './model.mjs';
-import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check, dated} from './records.mjs';
+import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check, dated, knows, withZeros, UNKNOWN} from './records.mjs';
 import {duplicates} from './import-csv.mjs';
 import * as past from './history.mjs';
 import {mountImporter} from './import-ui.mjs';
@@ -82,16 +82,17 @@ const inputs = names => Object.fromEntries(names.map(n => [n, number(n)]));
 const metal = () => metalValue(inputs(['weight_g', 'purity', 'spot', 'premium']));
 const stone = () => caratValue(inputs(['carat', 'price_per_carat']));
 const median = () => { try { return comparables($('comps').value); } catch { return NaN; } };
+const written = () => ({cost: number('cost') !== undefined, value: number('value') !== undefined});
 // Live results of the calculators and profit or loss of the values in the form.
 function update() {
   const has = name => !!form.elements[name];
   $('metal-tool').hidden = !has('spot'); $('carat-tool').hidden = !has('price_per_carat');
   const show = (id, v) => put($(id), v === null ? '—' : Number.isNaN(v) ? ['Μη έγκυρη εισαγωγή', 'Invalid input'] : fmt(v));
   show('metal-value', metal()); show('carat-value', stone()); show('comps-value', median());
-  const r = {cost: number('cost'), value: number('value'), details: {status: form.elements.status.value || undefined, ...inputs(['buy_costs', 'sold_price', 'sell_costs'])}};
+  const r = withZeros({cost: number('cost') ?? 0, value: number('value') ?? 0, details: {status: form.elements.status.value || undefined, ...inputs(['buy_costs', 'sold_price', 'sell_costs'])}}, written());
   let net = null;
-  if (Number.isFinite(r.cost) && Number.isFinite(r.value)) try { r.details.quantity = number('quantity'); net = result(partial() === null ? r : splitSale(r, partial(), '')[1]); } catch { /* a number that is still being typed */ }
-  put($('item-gain'), net === null ? '—' : signed(net));
+  try { r.details.quantity = number('quantity'); net = result(partial() === null ? r : splitSale(r, partial(), '')[1]); } catch { /* a number that is still being typed */ }
+  put($('item-gain'), r.details.status === 'wish' ? '—' : Number.isFinite(net) ? signed(net) : UNKNOWN); // null or a number that is still being typed
 }
 function reset() {
   edit = null; form.reset(); $('comps').value = ''; showCommon(); showFields();
@@ -99,7 +100,7 @@ function reset() {
 }
 function start(r) {
   bulk(false); edit = r.id;
-  for (const k of ['name', 'category', 'cost', 'value', 'notes']) form.elements[k].value = r[k];
+  for (const k of ['name', 'category', 'notes']) form.elements[k].value = r[k]; for (const k of ['cost', 'value']) form.elements[k].value = knows(r, k) ? r[k] : '';
   showCommon(r.details); showFields(r.details);
   put($('form-heading'), ['Επεξεργασία αντικειμένου', 'Edit item']); $('cancel-edit').hidden = false; form.elements.name.focus();
 }
@@ -138,10 +139,10 @@ function card(r) {
   a.className = 'card'; list.className = 'details';
   if (chosen) { const pick = node('label'), box = node('input'); pick.className = 'pick'; box.type = 'checkbox'; box.checked = chosen.has(r.id); box.addEventListener('change', () => { if (box.checked) chosen.add(r.id); else chosen.delete(r.id); counted(); }); pick.append(box, node('span', ['Επιλογή', 'Select']), node('span', ' ' + r.name)); a.append(pick); }
   list.append(...described(r).map(d => { const li = node('li'); li.append(node('span', d.label), node('span', d.value)); return li; }));
-  const money = node('p'), outcome = node('p'), state = stateOf(r), net = result(r), price = r.details.sold_price;
-  if (state === 'wish') money.append(node('span', ['Εκτίμηση ', 'Estimate ']), fmt(r.value));
-  else money.append(node('span', ['Κόστος ', 'Cost ']), fmt(paid(r)) + ' · ', ...(state === 'sold' ? [node('span', ['Πουλήθηκε για ', 'Sold for ']), price === undefined ? '—' : fmt(price)] : [node('span', ['Εκτίμηση ', 'Estimate ']), fmt(r.value)]));
-  if (state !== 'wish') outcome.append(node('span', ['Κέρδος / ζημία ', 'Profit / loss ']), net === null ? '—' : signed(net));
+  const amount = (k, x) => node('span', knows(r, k) ? fmt(x) : UNKNOWN), money = node('p'), outcome = node('p'), state = stateOf(r), net = result(r), price = r.details.sold_price;
+  if (state === 'wish') money.append(node('span', ['Εκτίμηση ', 'Estimate ']), amount('value', r.value));
+  else money.append(node('span', ['Κόστος ', 'Cost ']), amount('cost', paid(r)), ' · ', ...(state === 'sold' ? [node('span', ['Πουλήθηκε για ', 'Sold for ']), price === undefined ? '—' : fmt(price)] : [node('span', ['Εκτίμηση ', 'Estimate ']), amount('value', r.value)]));
+  if (state !== 'wish') outcome.append(node('span', ['Κέρδος / ζημία ', 'Profit / loss ']), node('span', net === null ? UNKNOWN : signed(net)));
   const mark = {wish: [' · Επιθυμία', ' · Wish'], sold: [' · Πουλήθηκε', ' · Sold']}[state] ?? ['', ''];
   a.append(node('small', [c.el + mark[0], c.en + mark[1]]), node('h3', r.name), money, outcome, list);
   if (COMMON.some(f => f.group === 'provenance' && r.details[f.key] !== undefined)) { const p = node('p', ['Η προέλευση είναι δική σου δήλωση. Δεν αποδεικνύει γνησιότητα.', 'The provenance is your own statement. It does not prove authenticity.']); p.className = 'muted'; a.append(p); }
@@ -167,8 +168,11 @@ function choose(id, options) { const box = $(id), old = box.options.length ? box
 function render() {
   const t = collection(rows);
   $('count').textContent = t.owned; $('cost').textContent = fmt(t.cost); $('value').textContent = fmt(t.value);
-  $('sales').hidden = !t.sold; $('realized').textContent = t.sold > t.unpriced ? signed(t.realized) : '—';
-  put($('unpriced'), t.unpriced ? [`Χωρίς τιμή πώλησης: ${t.unpriced}`, `Without a sale price: ${t.unpriced}`] : '');
+  $('sales').hidden = !t.sold; $('realized').textContent = t.sold > t.unpriced + t.uncosted ? signed(t.realized) : '—';
+  const count = (...all) => { const some = all.filter(([n]) => n); return some.length ? [1, 2].map(i => some.map(x => `${x[i]}: ${x[0]}`).join(' · ')) : ''; };
+  put($('unpriced'), count([t.unpriced, 'Χωρίς τιμή πώλησης', 'Without a sale price'], [t.uncosted, 'Με άγνωστο κόστος', 'With an unknown cost']));
+  put($('no-cost'), count([t.noCost, 'Με άγνωστο κόστος', 'With an unknown cost'])); put($('no-value'), count([t.noValue, 'Χωρίς εκτίμηση', 'Without an estimate']));
+  $('gain').textContent = t.counted ? signed(t.gain) : '—'; put($('gain-note'), t.owned > t.counted ? [`Από ${t.counted} με γνωστά ποσά`, `From ${t.counted} with known amounts`] : '');
   const twins = duplicates(rows), n = {...t, '': rows.length, twins: twins.length}, tags = new Map(rows.flatMap(tagsOf).map(x => [x.toLocaleLowerCase('el'), x]));
   choose('filter-state', ['owned', 'wish', 'sold', ...(twins.length ? ['twins'] : []), ''].map(k => [k, ...STATES[k].map(x => `${x} (${n[k]})`)]));
   choose('filter-category', [['', 'Όλες οι κατηγορίες', 'All categories'], ...[...new Set(rows.map(r => r.category))].map(v => [v, category(v).el, category(v).en])]);
@@ -209,7 +213,7 @@ function chart() {
   $('chart-box').hidden = !top;
   $('chart').replaceChildren(...list.map(x => {
     const li = node('li'), bar = node('i'), c = category(x.category); bar.style.width = `${top ? x.value / top * 100 : 0}%`; bar.setAttribute('aria-hidden', 'true');
-    li.append(node('span', [c.el, c.en]), node('strong', fmt(x.value)), bar, node('small', [`Καταχωρίσεις: ${x.count} · Κόστος: ${fmt(x.cost)}`, `Records: ${x.count} · Cost: ${fmt(x.cost)}`])); return li;
+    li.append(node('span', [c.el, c.en]), node('strong', fmt(x.value)), bar, node('small', [`Καταχωρίσεις: ${x.count} · Κόστος: ${fmt(x.cost)}${x.noValue ? ` · Χωρίς εκτίμηση: ${x.noValue}` : ''}`, `Records: ${x.count} · Cost: ${fmt(x.cost)}${x.noValue ? ` · Without an estimate: ${x.noValue}` : ''}`])); return li;
   }));
 }
 // A record that was just saved must be visible: a filter that hides it is opened.
@@ -227,7 +231,7 @@ form.addEventListener('submit', e => {
     data.details = Object.fromEntries([...fieldsFor(data.category), ...COMMON].map(f => [f.key, data[f.key]]));
     // A purchase in another currency with only the euros: the rate follows from them.
     if (data.buy_currency && !data.buy_rate) { const rate = rateFor(number('buy_amount'), number('cost')); if (Number.isFinite(rate)) data.details.buy_rate = rate; }
-    const old = rows.find(x => x.id === edit), r = check(dated(old, item(data, edit || crypto.randomUUID()), past.today()));
+    const old = rows.find(x => x.id === edit), r = check(dated(old, withZeros(item({...data, cost: data.cost || 0, value: data.value || 0}, edit || crypto.randomUUID()), written()), past.today()));
     if (old && stateOf(old) === 'sold' && stateOf(r) !== 'sold' && !confirm(L('Το αντικείμενο δεν θα είναι πια πουλημένο. Θα σβηστούν τα στοιχεία της πώλησης. Συνέχεια;', 'The item will no longer be sold. The sale details will be erased. Continue?'))) return;
     const n = partial(), made = n === null ? [r] : splitSale(r, n, crypto.randomUUID()).map(x => item(x, x.id)), total = r.details.quantity;
     if (rows.length - (edit ? 1 : 0) + made.length > MAX_ITEMS) throw Object.assign(new Error('Συμπληρώθηκε το τοπικό όριο 1000 αντικειμένων.'), {en: 'The local limit of 1000 items is reached.'});
@@ -254,7 +258,7 @@ $('bulk-add').addEventListener('click', () => many(withTags, n => say(`Η ετι
 $('bulk-drop').addEventListener('click', () => many(withoutTags, n => say(`Η ετικέτα αφαιρέθηκε από ${n} αντικείμενα.`, `The tag was removed from ${n} items.`)));
 // The person confirms that the estimates were checked. The amounts stay as they are.
 $('bulk-valued').addEventListener('click', () => {
-  const now = past.today(), due = r => chosen.has(r.id) && r.value > 0 && stateOf(r) === 'owned' && r.details.valued_on !== now, n = rows.filter(due).length;
+  const now = past.today(), due = r => chosen.has(r.id) && knows(r, 'value') && stateOf(r) === 'owned' && r.details.valued_on !== now, n = rows.filter(due).length;
   if (!chosen.size) return say('Διάλεξε πρώτα αντικείμενα.', 'Select items first.'); if (!n) return say('Τα επιλεγμένα δεν έχουν εκτίμηση ή έχουν ήδη σημερινή ημερομηνία.', 'The selected items have no estimate or already have today’s date.');
   if (!confirm(L(`Έλεγξες σήμερα τις εκτιμήσεις ${n} αντικειμένων; Τα ποσά δεν αλλάζουν.`, `Did you check the estimates of ${n} items today? The amounts do not change.`))) return;
   try { save(rows.map(r => due(r) ? check({...r, details: {...r.details, valued_on: now}}) : r)); say(`Η ημερομηνία ελέγχου έγινε σημερινή σε ${n} αντικείμενα.`, `The check date is now today for ${n} items.`); } catch (e) { report(e); }
