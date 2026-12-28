@@ -24,4 +24,4 @@ A record needs a number for cost and estimate, so a missing amount was kept as 0
 - The value history adds only known estimates, so its line rises when a missing estimate is filled in.
 
 ## Tests
-See the end of this file for the results. Not checked on a real device yet.
+2026-12-28: 370 automated tests passed (102 Node, 16 Python, 147 database, 105 browser), 0 failed. The owner's Numista file, which is not in this repository: 368 records, 0 problems; 221 have both amounts, 133 have no estimate and 36 no cost. Not checked on a real device yet.
