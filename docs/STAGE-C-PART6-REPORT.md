@@ -1,6 +1,6 @@
 # Stage C, part 6: old estimates and Excel files
 
-Status: built and tested locally, waiting for the owner's approval for staging. Not on staging. Not on main. Cost: 0 €. No migration, no new service, no library.
+Status: on staging since 2026-12-28 with the owner's approval, waiting for the owner's check on a device. Not on main. Cost: 0 €. No migration, no new service, no library.
 
 ## Old estimates
 - A record keeps the day on which its value was checked (`valued_on`, «Έλεγχος αξίας στις»), in the details of the item, so it travels with sync and backups.
