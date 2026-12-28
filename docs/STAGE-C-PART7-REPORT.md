@@ -1,6 +1,6 @@
 # Stage C, part 7: unknown amounts
 
-Status: on staging since 2026-12-28 with the owner's approval, every step of the owner's check on the iPad passed. Not yet formally accepted. Not on main. Cost: 0 €. No migration, no new service, no library.
+Status: on staging since 2026-12-28 with the owner's approval, every step of the owner's check on the iPad passed. Accepted by the owner, who also approved the merge into main. Cost: 0 €. No migration, no new service, no library.
 
 ## Problem
 A record needs a number for cost and estimate, so a missing amount was kept as 0. A coin bought for 400 € without an estimate showed a loss of 400 €, and the totals compared costs with estimates that did not exist.
