@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {item, encode, decode} from '../public/assets/model.mjs';
 import {diff, merge, toRow, fromRow} from '../public/assets/sync.mjs';
 import {CATEGORIES, fieldsFor} from '../public/assets/categories.mjs';
-import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check, dated} from '../public/assets/records.mjs';
+import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check, dated, knows, withZeros} from '../public/assets/records.mjs';
 const make = (details = {}, o = {}) => item({name: 'x', category: 'Νομίσματα', cost: 100, value: 150, details, ...o}, o.id ?? 'a');
 const sold = (d = {}, o) => make({status: 'sold', sold_price: 200, ...d}, o);
 
@@ -33,12 +33,12 @@ test('the result counts every cost; an unknown sale price is unknown, not zero',
 });
 test('totals: sold items and wishes are not part of the collection', () => {
   const rows = [make({buy_costs: 5}), sold({}, {id: 'b'}), make({status: 'sold'}, {id: 'c'}), make({status: 'wish'}, {id: 'd'})];
-  assert.deepEqual(collection(rows), {owned: 1, sold: 2, wish: 1, cost: 105, value: 150, realized: 100, unpriced: 1});
-  assert.deepEqual(collection([]), {owned: 0, sold: 0, wish: 0, cost: 0, value: 0, realized: 0, unpriced: 0});
+  assert.deepEqual(collection(rows), {owned: 1, sold: 2, wish: 1, cost: 105, value: 150, realized: 100, unpriced: 1, uncosted: 0, noCost: 0, noValue: 0, gain: 45, counted: 1});
+  assert.deepEqual(collection([]), {owned: 0, sold: 0, wish: 0, cost: 0, value: 0, realized: 0, unpriced: 0, uncosted: 0, noCost: 0, noValue: 0, gain: 0, counted: 0});
 });
 test('value by category: largest first, only what is in the collection', () => {
   const rows = [make(), make({}, {id: 'b', category: 'Ρολόγια', value: 900}), make({}, {id: 'c'}), sold({}, {id: 'd', category: 'Μπάρες'})];
-  assert.deepEqual(byCategory(rows), [{category: 'Ρολόγια', count: 1, cost: 100, value: 900}, {category: 'Νομίσματα', count: 2, cost: 200, value: 300}]);
+  assert.deepEqual(byCategory(rows), [{category: 'Ρολόγια', count: 1, cost: 100, value: 900, noValue: 0}, {category: 'Νομίσματα', count: 2, cost: 200, value: 300, noValue: 0}]);
 });
 test('tags: separated by commas, without repeats or empty ones', () => assert.deepEqual(tagsOf(make({tags: ' δώρο, ,Δώρο, ασήμι'})), ['δώρο', 'ασήμι']));
 test('the shared fields travel through sync and backup unchanged', () => {
@@ -92,4 +92,19 @@ test('the day of an estimate follows a new amount, never an unchanged one, and a
   assert.equal(on(undefined, r(10)), '2026-12-27'); assert.equal(on(undefined, r(10, '2025-01-01')), '2025-01-01'); assert.equal(on(undefined, r(0)), undefined); assert.equal(on(undefined, r(5, undefined, 'sold')), undefined);
   assert.equal(on(r(10, '2025-01-01'), r(11, '2025-01-01')), '2026-12-27'); assert.equal(on(r(10, '2025-01-01'), r(11, '2026-06-06')), '2026-06-06'); assert.equal(on(r(10, '2025-01-01'), r(10, '2025-01-01')), '2025-01-01');
   assert.equal(on(r(10), r(10)), undefined, 'the age of an older record is not invented'); assert.equal(on(r(10, '2025-01-01'), r(0, '2025-01-01')), undefined); assert.equal(on(r(10, '2025-01-01', 'sold'), r(10, '2025-01-01', 'sold')), '2025-01-01');
+});
+test('an unknown amount is not zero: no profit, no loss, and the totals say how many are missing', () => {
+  const r = (cost, value, details = {}) => item({name: 'x', category: 'Νομίσματα', cost, value, details}, 'x');
+  for (const x of [r(400, 0), r(0, 500), r(0, 0), r(0, 0, {status: 'sold', sold_price: 90})]) assert.equal(result(x), null);
+  assert.equal(result(r(0, 500, {true_zero: 'cost'})), 500, 'a gift'); assert.equal(result(r(400, 0, {true_zero: 'value'})), -400); assert.equal(result(r(0, 0, {true_zero: 'both'})), 0); assert.equal(result(r(0, 0, {true_zero: 'cost', status: 'sold', sold_price: 90})), 90);
+  assert.ok(!knows(r(0, 5), 'cost') && knows(r(0, 5), 'value') && knows(r(0, 5, {true_zero: 'cost'}), 'cost') && !knows(r(0, 0, {true_zero: 'cost'}), 'value'));
+  const t = collection([r(400, 0), r(0, 500, {buy_costs: 5}), r(100, 150), r(0, 70, {true_zero: 'cost'}), r(0, 0, {status: 'sold', sold_price: 90}), r(10, 0, {status: 'sold'})]);
+  assert.deepEqual([t.cost, t.value, t.noCost, t.noValue, t.gain, t.counted, t.unpriced, t.uncosted, t.realized], [505, 720, 1, 1, 120, 2, 1, 1, 0]);
+  assert.equal(byCategory([r(400, 0), r(1, 2)])[0].noValue, 1); const [left, gone] = splitSale(r(0, 9, {true_zero: 'cost', quantity: 3, status: 'sold', sold_price: 5}), 1, 'y'); assert.deepEqual([left, gone].map(x => knows(x, 'cost')), [true, true]);
+});
+test('a zero counts only when it was typed; an amount or an empty field ends it', () => {
+  const z = (cost, value, typed, old) => withZeros({cost, value, details: {...(old && {true_zero: old}), metal: 'gold'}}, typed).details;
+  assert.deepEqual(z(0, 0, {cost: true, value: false}), {metal: 'gold', true_zero: 'cost'}); assert.equal(z(0, 0, {cost: true, value: true}).true_zero, 'both'); assert.equal(z(0, 0, {cost: false, value: true}, 'both').true_zero, 'value');
+  assert.deepEqual(z(5, 0, {cost: true, value: false}, 'cost'), {metal: 'gold'});
+  assert.equal(dated(undefined, {value: 0, details: {true_zero: 'value'}}, '2026-12-28').details.valued_on, '2026-12-28');
 });

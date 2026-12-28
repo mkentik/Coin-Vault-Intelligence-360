@@ -2,7 +2,7 @@
 import {decode} from './model.mjs';
 import {category} from './categories.mjs';
 import {gaps, GAPS, years, totals, ledger, inventory} from './reports.mjs';
-import {paid} from './records.mjs';
+import {paid, knows, UNKNOWN} from './records.mjs';
 import {described, fmt, signed, day} from './describe.mjs';
 import {today} from './history.mjs';
 import {paperPDF} from './pdf.mjs';
@@ -28,8 +28,8 @@ function money() {
   box.replaceChildren(...[['', ['Όλα τα έτη', 'All years']], ...all.map(y => [y, y])].map(([v, t]) => { const o = span(t, 'option'); o.value = v; return o; }));
   if (all.includes(old)) box.value = old;
   const t = totals(rows, box.value);
-  $('money').replaceChildren(fact([`Αγορές: ${t.buys}`, `Purchases: ${t.buys}`], fmt(t.paid)), fact([`Πωλήσεις, μετά τα έξοδα: ${t.sells}`, `Sales, after fees: ${t.sells}`], fmt(t.received)), fact(['Αποτέλεσμα πωλήσεων, πριν φόρους', 'Sales result, before tax'], t.sells > t.unpriced ? signed(t.result) : '—'));
-  put($('money-note'), [t.free && [`Αγορές με κόστος 0: ${t.free}.`, `Purchases with a cost of 0: ${t.free}.`], t.unpriced && [`Πωλήσεις χωρίς τιμή: ${t.unpriced}.`, `Sales without a price: ${t.unpriced}.`], t.undated && (box.value ? [`Κινήσεις χωρίς ημερομηνία: ${t.undated}. Δεν ανήκουν σε κανένα έτος.`, `Entries without a date: ${t.undated}. They belong to no year.`] : [`Κινήσεις χωρίς ημερομηνία: ${t.undated}.`, `Entries without a date: ${t.undated}.`])]
+  $('money').replaceChildren(fact([`Αγορές: ${t.buys}`, `Purchases: ${t.buys}`], fmt(t.paid)), fact([`Πωλήσεις, μετά τα έξοδα: ${t.sells}`, `Sales, after fees: ${t.sells}`], fmt(t.received)), fact(['Αποτέλεσμα πωλήσεων, πριν φόρους', 'Sales result, before tax'], t.sells > t.unpriced + t.unresolved ? signed(t.result) : '—'));
+  put($('money-note'), [t.uncosted && [`Αγορές με άγνωστο κόστος: ${t.uncosted}. Δεν μετράνε στο ποσό.`, `Purchases with an unknown cost: ${t.uncosted}. They are not in the amount.`], t.unresolved && [`Πωλήσεις με άγνωστο κόστος αγοράς: ${t.unresolved}. Δεν μετράνε στο αποτέλεσμα.`, `Sales with an unknown purchase cost: ${t.unresolved}. They are not in the result.`], t.unpriced && [`Πωλήσεις χωρίς τιμή: ${t.unpriced}.`, `Sales without a price: ${t.unpriced}.`], t.undated && (box.value ? [`Κινήσεις χωρίς ημερομηνία: ${t.undated}. Δεν ανήκουν σε κανένα έτος.`, `Entries without a date: ${t.undated}. They belong to no year.`] : [`Κινήσεις χωρίς ημερομηνία: ${t.undated}.`, `Entries without a date: ${t.undated}.`])]
     .filter(Boolean).reduce((a, b) => [`${a[0]} ${b[0]}`.trim(), `${a[1]} ${b[1]}`.trim()], ['', '']));
   $('ledger').disabled = !(t.buys + t.sells);
 }
@@ -37,18 +37,20 @@ function money() {
 const PRIVATE = {purchase: 'with-origin', provenance: 'with-origin', currency: 'with-cost'};
 function paper() {
   const on = id => $(id).checked, cost = on('with-cost'), t = inventory(rows), name = $('holder').value.trim(), now = today();
+  const lack = [cost && t.noCost && [`Με άγνωστο κόστος: ${t.noCost}.`, `With an unknown cost: ${t.noCost}.`], t.noValue && [`Χωρίς εκτίμηση: ${t.noValue}. Δεν μετράνε στην αξία.`, `Without an estimate: ${t.noValue}. They are not in the value.`]].filter(Boolean).reduce((a, b) => a ? [`${a[0]} ${b[0]}`, `${a[1]} ${b[1]}`] : b, null);
   const heads = [['Αντικείμενο', 'Item'], ['Ποσότητα', 'Quantity'], ...(cost ? [['Κόστος με έξοδα', 'Cost with fees']] : []), ['Εκτίμηση', 'Estimate']];
   const line = r => el('tr', {}, el('td', {}, span(r.name, 'strong'), ...described(r).filter(d => !['quantity', 'tags', 'spot', 'premium'].includes(d.key) && (d.key === 'buy_costs' ? cost : !PRIVATE[d.group] || on(PRIVATE[d.group])))
-    .map(d => el('div', {}, span(d.label), span(d.value))), on('with-notes') && r.notes ? el('div', {}, span(['Σημειώσεις: ', 'Notes: ']), span(r.notes)) : null), span(String(r.details.quantity ?? 1), 'td'), cost ? span(known(paid(r)), 'td') : null, span(known(r.value), 'td'));
+    .map(d => el('div', {}, span(d.label), span(d.value))), on('with-notes') && r.notes ? el('div', {}, span(['Σημειώσεις: ', 'Notes: ']), span(r.notes)) : null), span(String(r.details.quantity ?? 1), 'td'), cost ? span(known(r, 'cost', paid(r)), 'td') : null, span(known(r, 'value', r.value), 'td'));
   $('paper').replaceChildren(span(['Κατάλογος συλλογής', 'Collection inventory'], 'h2'),
     el('p', {}, span(['Ημερομηνία: ', 'Date: ']), span([day(now, 'el-GR'), day(now, 'en-IE')]), ...(name ? [span([' · Κάτοχος: ', ' · Owner: ']), span(name)] : [])),
     el('p', {}, span([`Καταχωρίσεις: ${t.count}`, `Records: ${t.count}`]), ...(cost ? [span([' · Κόστος με έξοδα: ', ' · Cost with fees: ']), span(fmt(t.cost))] : []), span([' · Εκτίμηση: ', ' · Estimate: ']), span(fmt(t.value))),
+    ...(lack ? [span(lack, 'p')] : []),
     span(['Οι εκτιμήσεις και τα στοιχεία είναι δηλώσεις του κατόχου. Ο κατάλογος δεν είναι εκτίμηση ειδικού, πιστοποίηση γνησιότητας ή απόδειξη κυριότητας.', 'The estimates and the details are statements of the owner. This inventory is not an expert valuation, a certificate of authenticity or proof of ownership.'], 'p'),
     ...t.groups.map(g => { const c = category(g.category); return el('section', {}, span([c.el, c.en], 'h3'), el('div', {className: 'scroll'}, el('table', {}, el('thead', {}, el('tr', {}, ...heads.map(h => span(h, 'th')))), el('tbody', {}, ...g.rows.map(line)),
       el('tfoot', {}, el('tr', {}, span(['Σύνολο κατηγορίας', 'Category total'], 'th'), span('', 'th'), ...(cost ? [span(fmt(g.cost), 'th')] : []), span(fmt(g.value), 'th')))))); }));
   $('print').disabled = $('pdf').disabled = !t.count;
 }
-const known = x => x ? fmt(x) : '—'; // zero means that the amount was not given
+const known = (r, k, x) => knows(r, k) ? fmt(x) : UNKNOWN;
 const draw = () => { missing(); money(); paper(); };
 $('year').addEventListener('input', money); $('stale').addEventListener('input', missing);
 for (const id of ['with-cost', 'with-origin', 'with-notes', 'holder']) $(id).addEventListener('input', paper);

@@ -150,7 +150,7 @@ test('purchase, sale, wish list, tags and the chart', () => withPage(async page 
   assert.equal(await page.locator('#chart-box').isVisible(), false); assert.equal(await page.locator('#sales').isVisible(), false);
   await f.getByText('Αγορά, ποσότητα και ετικέτες').click();
   await f.getByLabel('Ποσότητα').fill('3'); await f.getByLabel('Ημερομηνία αγοράς').fill('2024-05-06'); await f.getByLabel('Από πού αγοράστηκε').fill('Δημοπρασία'); await f.getByLabel('Μεταφορικά και προμήθεια αγοράς').fill('10'); await f.getByLabel('Ετικέτες').fill('ασήμι, δώρο');
-  assert.match(await plain(page, '#item-gain'), /-10,00/); await add(page, 'Δραχμή', {cost: '100', value: '150'});
+  assert.equal(await plain(page, '#item-gain'), 'Άγνωστο', 'fees alone are not a loss'); await add(page, 'Δραχμή', {cost: '100', value: '150'});
   assert.match(await plain(page, '#cost'), /110,00/); const one = page.locator('#items article').filter({hasText: 'Δραχμή'});
   for (const t of ['Ποσότητα: 3', '6/5/2024', 'Δημοπρασία', 'Ετικέτες: ασήμι, δώρο', '+40,00']) assert.ok((await one.innerText()).replace(/\s/g, ' ').includes(t), t);
   await add(page, 'Ρολόι τσέπης', {category: 'Ρολόγια', cost: '200', value: '900'});
@@ -547,6 +547,20 @@ test('vault: a purchase in another currency and the provenance are typed, shown,
   await page.setViewportSize({width: 375, height: 700}); await card.getByRole('button', {name: 'Επεξεργασία'}).click(); await page.locator('#purchase-box summary').click(); await v('buy_currency').selectOption('JPY'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }));
 
+test('unknown amounts: no invented loss, the totals say what is missing, and a typed zero is a real zero', () => withPage(async page => {
+  const old = [{id: 'a', name: 'Χωρίς εκτίμηση', category: 'Νομίσματα', cost: 400, value: 0, notes: '', details: {}}, {id: 'b', name: 'Πλήρες', category: 'Νομίσματα', cost: 100, value: 150, notes: '', details: {}}, {id: 'c', name: 'Δώρο', category: 'Νομίσματα', cost: 0, value: 80, notes: '', details: {}}];
+  await page.setViewportSize({width: 375, height: 700}); await page.goto(site.origin + '/app/'); await page.evaluate(items => localStorage.setItem('coinvault-alpha-v1', JSON.stringify({version: 1, items})), old); await page.reload(); const before = await stored(page);
+  const f = page.locator('#item-form'), card = n => page.locator('#items article').filter({hasText: n}), text = async n => (await card(n).innerText()).replace(/\s/g, ' '), save = () => f.getByRole('button', {name: 'Αποθήκευση'}).click();
+  assert.match(await text('Χωρίς εκτίμηση'), /Εκτίμηση Άγνωστο.*Κέρδος \/ ζημία Άγνωστο/); assert.doesNotMatch(await text('Χωρίς εκτίμηση'), /-400/); assert.match(await text('Δώρο'), /Κόστος Άγνωστο/);
+  assert.match(await plain(page, '#gain'), /^\+50,00/); assert.equal(await plain(page, '#gain-note'), 'Από 1 με γνωστά ποσά'); assert.equal(await plain(page, '#no-value'), 'Χωρίς εκτίμηση: 1'); assert.equal(await plain(page, '#no-cost'), 'Με άγνωστο κόστος: 1'); assert.equal(await stored(page), before, 'showing changes nothing'); await shoot(page, 'u-list');
+  await card('Δώρο').getByRole('button', {name: 'Επεξεργασία'}).click(); assert.equal(await f.locator('[name=cost]').inputValue(), ''); await save(); assert.match(await text('Δώρο'), /Κόστος Άγνωστο/, 'an empty field stays unknown');
+  await card('Δώρο').getByRole('button', {name: 'Επεξεργασία'}).click(); await f.locator('[name=cost]').fill('0'); assert.match(await plain(page, '#item-gain'), /\+80,00/); await save();
+  assert.match(await text('Δώρο'), /Κόστος 0,00 €.*\+80,00/); assert.match(await plain(page, '#gain'), /^\+130,00/); assert.equal(await plain(page, '#no-cost'), '');
+  await page.reload(); await card('Δώρο').getByRole('button', {name: 'Επεξεργασία'}).click(); assert.equal(await f.locator('[name=cost]').inputValue(), '0'); await f.locator('[name=cost]').fill(''); await save(); assert.match(await text('Δώρο'), /Κόστος Άγνωστο/, 'an emptied field is unknown again');
+  await f.getByLabel('Όνομα').fill('Μόνο όνομα'); await save(); assert.match(await text('Μόνο όνομα'), /Κόστος Άγνωστο · Εκτίμηση Άγνωστο/);
+  await page.getByRole('button', {name: 'English'}).click(); assert.match(await text('Μόνο όνομα'), /Cost Unknown · Estimate Unknown/); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}));
+
 const REPORT_ITEMS = [
   {id: 'a', name: 'Λίρα 1911', category: 'Νομίσματα', cost: 400, value: 480, notes: 'ιδιωτική σημείωση', details: {bought_on: '2024-05-06', bought_from: 'Οίκος Α', buy_costs: 10, quantity: 2, prev_owners: 'Συλλογή Β'}},
   {id: 'b', name: 'Ρολόι', category: 'Ρολόγια', cost: 0, value: 900, notes: '', details: {}},
@@ -556,7 +570,7 @@ test('reports: gaps lead to the record, the CSV follows the year and the languag
   const flat = async x => (await page.locator(x).innerText()).replace(/\u00a0/g, ' ');
   await page.goto(site.origin + '/report/'); await page.getByText('Η συλλογή είναι άδεια.').waitFor(); assert.ok(await page.locator('#print').isDisabled()); assert.ok(await page.locator('#ledger').isDisabled());
   await page.evaluate(items => localStorage.setItem('coinvault-alpha-v1', JSON.stringify({version: 1, items})), REPORT_ITEMS); await page.reload(); const before = await stored(page);
-  assert.match(await flat('#money'), /Αγορές: 3\s+460,00 €\s+Πωλήσεις, μετά τα έξοδα: 1\s+35,00 €\s+Αποτέλεσμα πωλήσεων, πριν φόρους\s+-15,00 €/); assert.match(await flat('#money-note'), /Αγορές με κόστος 0: 1\. Κινήσεις χωρίς ημερομηνία: 1/); assert.match(await flat('#paper'), /Ρολόι\s+1\s+—\s+900,00 €/);
+  assert.match(await flat('#money'), /Αγορές: 3\s+460,00 €\s+Πωλήσεις, μετά τα έξοδα: 1\s+35,00 €\s+Αποτέλεσμα πωλήσεων, πριν φόρους\s+-15,00 €/); assert.match(await flat('#money-note'), /Αγορές με άγνωστο κόστος: 1\. Δεν μετράνε στο ποσό\. Κινήσεις χωρίς ημερομηνία: 1/); assert.match(await flat('#paper'), /Ρολόι\s+1\s+Άγνωστο\s+900,00 €/); assert.match(await flat('#paper'), /Με άγνωστο κόστος: 1\./);
   await page.locator('#year').selectOption('2025'); assert.match(await flat('#money'), /Αγορές: 0/);
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#ledger').click()]); assert.equal(file.suggestedFilename(), 'collectvista-purchases-sales-2025.csv');
   const csv = await readFile(await file.path(), 'utf8'); assert.equal(csv.split('\r\n').length, 2); assert.match(csv, /"Πώληση";"03\/02\/2025";"Δραχμή";.*"-15,00"/);

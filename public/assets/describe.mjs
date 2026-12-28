@@ -15,5 +15,5 @@ const special = {
   buy_amount: (v, d) => d.buy_currency ? ['el-GR', 'en-IE'].map(l => inCurrency(v, d.buy_currency, l)) : String(v),
   buy_rate: (v, d) => ['el-GR', 'en-IE'].map(l => `1 € = ${new Intl.NumberFormat(l, {maximumSignificantDigits: 8}).format(v)} ${d.buy_currency ?? ''}`),
 };
-export const described = r => [...fieldsFor(r.category), ...COMMON.filter(f => !['status', 'sold_price', 'buy_currency'].includes(f.key))].filter(f => r.details[f.key] !== undefined)
+export const described = r => [...fieldsFor(r.category), ...COMMON.filter(f => !['status', 'sold_price', 'buy_currency', 'true_zero'].includes(f.key))].filter(f => r.details[f.key] !== undefined)
   .map(f => ({key: f.key, group: f.group, label: (f.short ?? [f.el, f.en]).map(x => x + ': '), value: special[f.key]?.(r.details[f.key], r.details) ?? shown(f, r.details[f.key])}));
