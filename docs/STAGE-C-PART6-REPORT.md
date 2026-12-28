@@ -33,3 +33,6 @@ Result with the owner's files: 368 rows, 0 problems, the same records from both 
 
 ## Rollback
 Removing the field from the code would make stored records with `valued_on` unreadable. Hide the inputs and keep the field.
+
+## Tests
+366 automated tests passed locally on 2026-12-28: 99 Node, 16 Python, 147 database, 104 browser (Chromium). No check on a real device yet.
