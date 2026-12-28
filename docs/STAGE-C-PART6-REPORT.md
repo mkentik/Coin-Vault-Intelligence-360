@@ -1,6 +1,6 @@
 # Stage C, part 6: old estimates and Excel files
 
-Status: on staging since 2026-12-28 with the owner's approval; every step of the owner's check on the iPad passed that day. Not yet formally accepted. Not on main. Cost: 0 €. No migration, no new service, no library.
+Status: on staging since 2026-12-28 with the owner's approval; every step of the owner's check on the iPad passed that day. Accepted by the owner that day, who also approved the merge into main. Cost: 0 €. No migration, no new service, no library.
 
 ## Old estimates
 - A record keeps the day on which its value was checked (`valued_on`, «Έλεγχος αξίας στις»), in the details of the item, so it travels with sync and backups.
