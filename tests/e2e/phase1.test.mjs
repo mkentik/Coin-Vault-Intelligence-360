@@ -621,3 +621,11 @@ test('an Excel file is read on the device, like a CSV', () => withPage(async pag
   await box.locator('select').nth(1).selectOption('unit'); await box.getByRole('button', {name: 'Προεπισκόπηση εισαγωγής'}).click(); await box.getByText(/^Γραμμή 7: /).waitFor(); await box.getByRole('button', {name: 'Προσθήκη νέων αντικειμένων'}).click(); await box.getByText('Προστέθηκαν 4 εγγραφές.').waitFor(); assert.equal(await page.locator('#count').textContent(), '4');
   await file.setInputFiles({name: 'old.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0])}); await box.getByText(/Αποθήκευσέ το ως \.xlsx ή CSV/).waitFor();
 }));
+
+test('a Numista export is recognised: nothing to match or choose, and repeated rows are explained', () => withPage(async page => {
+  await page.goto(site.origin + '/app/'); await page.locator('#csv-box summary').click(); const box = page.locator('#csv-import'), row = '"Testland","Testland","Diner (1977-2014)","N# 1","10 Diners","Silver (.925)","31.47","1999","1999","403","31.76","28.8"';
+  await box.locator('input[type=file]').setInputFiles({name: 'n.csv', mimeType: 'text/csv', buffer: Buffer.from('"Country","Issuer","Currency","N# number (with link)","Title","Composition","Weight","Year","Gregorian year","Buying price (EUR)","Estimate (EUR)","Weight"\n' + row + '\n' + row)});
+  await box.getByText('2 γραμμές CSV. Είναι εξαγωγή της Numista. Οι στήλες αντιστοιχίστηκαν.').waitFor(); await box.getByRole('button', {name: 'Προεπισκόπηση εισαγωγής'}).click(); await box.getByText('1 νέες εγγραφές · 1 πιθανές ομοιότητες · 0 γραμμές με πρόβλημα.').waitFor(); await box.getByText('Οι πιθανές ομοιότητες δεν θα προστεθούν.').waitFor();
+  await box.getByLabel('Συμπερίληψη πιθανών διπλοτύπων').check(); await box.getByRole('button', {name: 'Προεπισκόπηση εισαγωγής'}).click(); await box.getByText('2 νέες εγγραφές').waitFor(); await box.getByRole('button', {name: 'Προσθήκη νέων αντικειμένων'}).click(); await box.getByText('Προστέθηκαν 2 εγγραφές.').waitFor();
+  const [x] = JSON.parse(await stored(page)).items; assert.deepEqual([x.cost, x.value, x.details], [403, 31.76, {country: 'Testland', year: 1999, metal: 'silver', weight_g: 28.8, purity: 925}]);
+}));

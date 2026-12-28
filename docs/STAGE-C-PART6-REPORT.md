@@ -14,14 +14,22 @@ Status: built and tested locally, waiting for the owner's approval for staging. 
 - Limits: 2 MiB, 40 MB unpacked, 10,000 rows, 100 columns. An old `.xls`, a file with a password, or a browser without `DecompressionStream` (Safari before 16.4) gets a message to save as `.xlsx` or CSV.
 
 ## Numista
-Numista does not publish the column names of its export, and no real file was available. Only the common names are matched automatically; the member matches the rest in the preview. The names will be added when the owner supplies a real export without personal details. Compatibility with a Numista export is not claimed until then.
+The owner supplied a real export (CSV and Excel) on 2026-12-28. It is not in this repository; `tests/numista.test.mjs` uses its column names with invented coins. `numista.mjs` recognises the English export by its headers and turns it into columns that the import knows:
+- `Currency` is the currency of the coin, not of the payment. Before this correction it made the import refuse most rows.
+- Two columns are called `Weight` and two `Grade`. The weight of the member's piece wins over the one of the catalogue, and the grade of a slab over the general one. The other value goes to the notes when it differs.
+- `Gold (.9167)` becomes metal gold and purity 916.7. Plated, mixed and unknown compositions are not guessed: the text goes to the notes.
+- The Gregorian year is used. A range, and a different year on the coin, go to the notes.
+- `Storage location` becomes a tag. The comments, references, size, ruler and the rest go to the notes. A round shape and a length equal to the diameter are left out.
+- `Buying price (EUR)` and `Estimate (EUR)` are the cost and the estimate. In another currency they are kept only as a note.
+- Every record goes to the category that the member chose, also medals and rounds.
+
+Result with the owner's files: 368 rows, 0 problems, the same records from both files, and totals equal to the file. 27 rows look the same as another one; the page now explains that they are added only when the member includes them.
 
 ## Limits
+- Only the English export of Numista is recognised. In another language the columns are matched by hand.
+- An imported estimate has no date, because the export does not say when it was made.
 - A device that still runs an older version refuses a backup or a synced record with the new field, until it updates. Nothing is lost.
 - The fixture `tests/fixtures/spreadsheet.xlsx` holds invented records and was saved by LibreOffice. A file saved by Microsoft Excel itself was not tested.
 
 ## Rollback
 Removing the field from the code would make stored records with `valued_on` unreadable. Hide the inputs and keep the field.
-
-## Tests
-361 automated tests passed locally on 2026-12-27: 95 Node, 16 Python, 147 database, 103 browser (Chromium). No check on a real device yet.
