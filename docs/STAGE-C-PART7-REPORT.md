@@ -1,6 +1,6 @@
 # Stage C, part 7: unknown amounts
 
-Status: on staging since 2026-12-28 with the owner's approval, waiting for the owner's check on a device. Not on main. Cost: 0 €. No migration, no new service, no library.
+Status: on staging since 2026-12-28 with the owner's approval, every step of the owner's check on the iPad passed. Not yet formally accepted. Not on main. Cost: 0 €. No migration, no new service, no library.
 
 ## Problem
 A record needs a number for cost and estimate, so a missing amount was kept as 0. A coin bought for 400 € without an estimate showed a loss of 400 €, and the totals compared costs with estimates that did not exist.
@@ -24,4 +24,4 @@ A record needs a number for cost and estimate, so a missing amount was kept as 0
 - The value history adds only known estimates, so its line rises when a missing estimate is filled in.
 
 ## Tests
-2026-12-28: 370 automated tests passed (102 Node, 16 Python, 147 database, 105 browser), 0 failed. The owner's Numista file, which is not in this repository: 368 records, 0 problems; 221 have both amounts, 133 have no estimate and 36 no cost. Not checked on a real device yet.
+2026-12-28: 370 automated tests passed (102 Node, 16 Python, 147 database, 105 browser), 0 failed. The owner's Numista file, which is not in this repository: 368 records, 0 problems; 221 have both amounts, 133 have no estimate and 36 no cost. The owner's check on the iPad (staging, private tab, the owner's Numista file) passed, all six steps. Android was not reported.
