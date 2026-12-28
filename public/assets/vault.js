@@ -1,5 +1,5 @@
 import {MAX_ITEMS, item, decode, encode, profit} from './model.mjs';
-import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check} from './records.mjs';
+import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check, dated} from './records.mjs';
 import {duplicates} from './import-csv.mjs';
 import * as past from './history.mjs';
 import {mountImporter} from './import-ui.mjs';
@@ -52,8 +52,8 @@ function showFields(values = {}) {
 }
 // The fields that every category shares: which list, purchase, sale.
 function showCommon(values = {}) {
-  for (const [group, box] of [['list', 'list-fields'], ['purchase', 'purchase-fields'], ['currency', 'currency-fields'], ['provenance', 'provenance-fields'], ['sale', 'sale-fields']]) $(box).replaceChildren(...COMMON.filter(f => f.group === group).map(f => control(f, values[f.key])));
-  form.elements.sold_price.required = true; for (const [box, groups] of [['purchase-box', ['purchase', 'currency']], ['provenance-box', ['provenance']]]) $(box).open = COMMON.some(f => groups.includes(f.group) && values[f.key] !== undefined);
+  for (const [group, box] of [['list', 'list-fields'], ['estimate', 'estimate-fields'], ['purchase', 'purchase-fields'], ['currency', 'currency-fields'], ['provenance', 'provenance-fields'], ['sale', 'sale-fields']]) $(box).replaceChildren(...COMMON.filter(f => f.group === group).map(f => control(f, values[f.key])));
+  form.elements.valued_on.max = past.today(); form.elements.sold_price.required = true; for (const [box, groups] of [['purchase-box', ['purchase', 'currency']], ['provenance-box', ['provenance']]]) $(box).open = COMMON.some(f => groups.includes(f.group) && values[f.key] !== undefined);
   showCurrency(); showSale();
 }
 // Hidden sale fields are disabled: they are neither required nor saved.
@@ -227,8 +227,7 @@ form.addEventListener('submit', e => {
     data.details = Object.fromEntries([...fieldsFor(data.category), ...COMMON].map(f => [f.key, data[f.key]]));
     // A purchase in another currency with only the euros: the rate follows from them.
     if (data.buy_currency && !data.buy_rate) { const rate = rateFor(number('buy_amount'), number('cost')); if (Number.isFinite(rate)) data.details.buy_rate = rate; }
-    const r = check(item(data, edit || crypto.randomUUID()));
-    const old = rows.find(x => x.id === edit);
+    const old = rows.find(x => x.id === edit), r = check(dated(old, item(data, edit || crypto.randomUUID()), past.today()));
     if (old && stateOf(old) === 'sold' && stateOf(r) !== 'sold' && !confirm(L('Το αντικείμενο δεν θα είναι πια πουλημένο. Θα σβηστούν τα στοιχεία της πώλησης. Συνέχεια;', 'The item will no longer be sold. The sale details will be erased. Continue?'))) return;
     const n = partial(), made = n === null ? [r] : splitSale(r, n, crypto.randomUUID()).map(x => item(x, x.id)), total = r.details.quantity;
     if (rows.length - (edit ? 1 : 0) + made.length > MAX_ITEMS) throw Object.assign(new Error('Συμπληρώθηκε το τοπικό όριο 1000 αντικειμένων.'), {en: 'The local limit of 1000 items is reached.'});
@@ -241,6 +240,7 @@ form.addEventListener('input', e => { convert(e.target.name); showPart(); update
 $('currency-fields').addEventListener('change', e => { if (e.target.name === 'buy_currency') { form.elements.buy_rate.value = ''; showCurrency(); } }); // a rate belongs to one currency
 $('list-fields').addEventListener('change', () => { showSale(); update(); });
 $('comps').addEventListener('input', update);
+$('valued-today').addEventListener('click', () => { form.elements.valued_on.value = past.today(); });
 for (const [id, result] of [['use-metal', metal], ['use-carat', stone], ['use-comps', median]]) $(id).addEventListener('click', () => {
   const v = result();
   if (!Number.isFinite(v)) return say('Συμπλήρωσε πρώτα τα πεδία του υπολογισμού.', 'Fill in the fields of the calculation first.');
@@ -252,6 +252,13 @@ $('bulk-toggle').addEventListener('click', () => { if (!chosen && edit) return s
 $('bulk-all').addEventListener('click', () => { chosen = new Set(visible); render(); });
 $('bulk-add').addEventListener('click', () => many(withTags, n => say(`Η ετικέτα μπήκε σε ${n} αντικείμενα.`, `The tag was added to ${n} items.`)));
 $('bulk-drop').addEventListener('click', () => many(withoutTags, n => say(`Η ετικέτα αφαιρέθηκε από ${n} αντικείμενα.`, `The tag was removed from ${n} items.`)));
+// The person confirms that the estimates were checked. The amounts stay as they are.
+$('bulk-valued').addEventListener('click', () => {
+  const now = past.today(), due = r => chosen.has(r.id) && r.value > 0 && stateOf(r) === 'owned' && r.details.valued_on !== now, n = rows.filter(due).length;
+  if (!chosen.size) return say('Διάλεξε πρώτα αντικείμενα.', 'Select items first.'); if (!n) return say('Τα επιλεγμένα δεν έχουν εκτίμηση ή έχουν ήδη σημερινή ημερομηνία.', 'The selected items have no estimate or already have today’s date.');
+  if (!confirm(L(`Έλεγξες σήμερα τις εκτιμήσεις ${n} αντικειμένων; Τα ποσά δεν αλλάζουν.`, `Did you check the estimates of ${n} items today? The amounts do not change.`))) return;
+  try { save(rows.map(r => due(r) ? check({...r, details: {...r.details, valued_on: now}}) : r)); say(`Η ημερομηνία ελέγχου έγινε σημερινή σε ${n} αντικείμενα.`, `The check date is now today for ${n} items.`); } catch (e) { report(e); }
+});
 $('bulk-delete').addEventListener('click', () => {
   const ids = [...chosen]; if (!ids.length) return say('Διάλεξε πρώτα αντικείμενα.', 'Select items first.');
   const pictures = ids.reduce((t, id) => t + (firsts.get(id)?.n ?? 0), 0);

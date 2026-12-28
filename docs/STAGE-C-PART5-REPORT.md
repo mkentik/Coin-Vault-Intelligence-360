@@ -23,3 +23,6 @@ Remove the page and its link. No data is involved.
 
 ## Tests
 353 automated tests passed locally on 2026-12-27: 89 Node, 16 Python, 147 database, 101 browser (Chromium). The owner's check on the iPad (staging) passed, all six steps. Android was not reported.
+
+## Public release, 2026-12-27
+main b877b68. Before the release: 143 automated tests passed on the merged public version (89 Node, 16 Python, 38 browser). A simulated update from the previous public version kept the collection identical, an old backup was restored, and the calculators worked offline. The files of the public site were compared with the code after the release; Cloudflare served a few old files for up to a minute, then two comparisons in a row found 94 files, 0 differ. A device that updated in that minute can hold an old file for offline use until the next release; online it always gets the new one. `/terms/`, `/market/`, `/ai/`, `/storage/`, `/privacy-policy/` and `/valuation/` answer 404. The owner's check of the public site on the iPad passed, all steps. Android was not reported.

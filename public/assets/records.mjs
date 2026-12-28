@@ -7,6 +7,7 @@ const CURRENCIES = [['USD', 'Δολάριο ΗΠΑ', 'US dollar'], ['GBP', 'Λί
 export const COMMON = [
   {key: 'status', el: 'Λίστα', en: 'List', type: 'select', group: 'list', empty: ['Στη συλλογή μου', 'In my collection'], options: [['wish', 'Επιθυμία, δεν το έχω ακόμα', 'Wish, I do not have it yet'], ['sold', 'Πουλήθηκε', 'Sold']]},
   {key: 'quantity', el: 'Ποσότητα', en: 'Quantity', type: 'number', integer: true, group: 'purchase', min: 1, max: 100000, step: '1'},
+  {key: 'valued_on', el: 'Έλεγχος αξίας στις', en: 'Value checked on', type: 'date', group: 'estimate'},
   {key: 'bought_on', el: 'Ημερομηνία αγοράς', en: 'Purchase date', type: 'date', group: 'purchase'},
   {key: 'bought_from', el: 'Από πού αγοράστηκε', en: 'Bought from', type: 'text', group: 'purchase'},
   {key: 'buy_costs', el: 'Μεταφορικά και προμήθεια αγοράς (€)', en: 'Purchase shipping and fees (€)', group: 'purchase', ...amount},
@@ -72,6 +73,12 @@ export function splitSale(r, n, id) {
   const {status, sold_price, sold_on, sell_costs, ...kept} = r.details, fees = f => Object.fromEntries(['buy_costs', 'buy_amount'].filter(k => r.details[k] !== undefined).map(k => [k, f(r.details[k])]));
   return [{...r, cost: left(r.cost), value: left(r.value), details: {...kept, quantity: q - n, ...fees(left)}},
     {...r, id, cost: share(r.cost), value: share(r.value), details: {...r.details, quantity: n, ...fees(share)}}];
+}
+// The day of an estimate. A new amount gets today, unless the person typed another date. An unchanged amount keeps what it had, also nothing.
+export function dated(old, r, today) {
+  const {valued_on, ...rest} = r.details, set = d => ({...r, details: {...rest, ...(d && {valued_on: d})}});
+  if (!r.value) return set(); if (old ? old.value === r.value : stateOf(r) === 'sold') return r;
+  return set(valued_on && valued_on !== old?.details.valued_on ? valued_on : today);
 }
 const retag = (r, list) => { const {tags, ...rest} = r.details, text = list.join(', '); return {...r, details: text ? {...rest, tags: text} : rest}; };
 const asTags = text => tagsOf({details: {tags: text}}), low = t => t.toLocaleLowerCase('el');

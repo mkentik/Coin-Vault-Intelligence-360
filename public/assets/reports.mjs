@@ -2,21 +2,30 @@
 import {fieldsFor, category} from './categories.mjs';
 import {stateOf, paid, result, collection, byCategory} from './records.mjs';
 import {cell} from './import-csv.mjs';
+import {today} from './history.mjs';
 
 // What is missing from a record that the member owns. Zero counts as missing: the model cannot tell "free" from "unknown".
 export const GAPS = {
   cost: ['Χωρίς κόστος αγοράς', 'Without a purchase cost'], value: ['Χωρίς εκτίμηση', 'Without an estimate'],
+  stale: ['Παλιά εκτίμηση', 'Old estimate'], undated: ['Εκτίμηση χωρίς ημερομηνία', 'Estimate without a date'],
   bought_on: ['Χωρίς ημερομηνία αγοράς', 'Without a purchase date'], bought_from: ['Χωρίς πηγή αγοράς', 'Without a source of purchase'],
   documents: ['Χωρίς αποδείξεις ή έγγραφα', 'Without receipts or documents'], certificate: ['Χωρίς πιστοποιητικό', 'Without a certificate'],
 };
 const CERTIFICATES = ['cert_number', 'certification'];
-function lacks(r, key) {
+function lacks(r, key, limit) {
+  if (key === 'stale') return r.value > 0 && r.details.valued_on < limit; // no date is never old
+  if (key === 'undated') return r.value > 0 && r.details.valued_on === undefined;
   if (key === 'cost' || key === 'value') return !r[key];
   if (key !== 'certificate') return r.details[key] === undefined;
   const fields = fieldsFor(r.category).filter(f => CERTIFICATES.includes(f.key));
   return fields.length > 0 && fields.every(f => r.details[f.key] === undefined);
 }
-export const gaps = rows => Object.keys(GAPS).map(key => ({key, rows: rows.filter(r => stateOf(r) === 'owned' && lacks(r, key))})).filter(g => g.rows.length);
+// The same day, some months earlier. A day that does not exist, like 31 February, still compares correctly as text.
+const earlier = (iso, months) => { const n = Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1 - months; return `${String(Math.floor(n / 12)).padStart(4, '0')}-${String(n % 12 + 1).padStart(2, '0')}${iso.slice(7)}`; };
+export function gaps(rows, now = today(), months = 12) {
+  const limit = earlier(now, months), byAge = (a, b) => a.details.valued_on < b.details.valued_on ? -1 : a.details.valued_on > b.details.valued_on ? 1 : 0;
+  return Object.keys(GAPS).map(key => { const list = rows.filter(r => stateOf(r) === 'owned' && lacks(r, key, limit)); return {key, rows: key === 'stale' ? list.sort(byAge) : list}; }).filter(g => g.rows.length);
+}
 
 // Purchases and sales. An event without a date comes last and belongs to no year.
 export function events(rows, year = '') {

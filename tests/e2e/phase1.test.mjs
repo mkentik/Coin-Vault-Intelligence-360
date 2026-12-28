@@ -187,7 +187,7 @@ test('a part of a quantity is sold; the rest stays with its id', () => withPage(
   await page.locator('#items article').getByRole('button', {name: 'Πουλήθηκε'}).click(); await f.getByLabel('Πουλήθηκε για').fill('90'); await save(); assert.equal((await items()).length, 1, 'the number of pieces is asked');
   await f.getByLabel('Πόσα πουλήθηκαν').fill('4'); await save(); assert.equal((await items()).length, 1, 'never more than there are');
   await f.getByLabel('Πόσα πουλήθηκαν').fill('1'); assert.match(await plain(page, '#item-gain'), /\+56,67/); await shoot(page, 'c2-part'); await save(); assert.equal(await say(page), 'Πουλήθηκαν 1 από 3. Στη συλλογή έμειναν 2.');
-  const [rest, sold] = await items(); assert.deepEqual([rest.id, rest.cost, rest.value, rest.details], [id, 66.67, 100, {quantity: 2}]); assert.deepEqual([sold.cost, sold.details], [33.33, {status: 'sold', quantity: 1, sold_price: 90}]); assert.notEqual(sold.id, id);
+  const [rest, sold] = await items(); assert.equal(rest.details.valued_on, sold.details.valued_on); for (const x of [rest, sold]) delete x.details.valued_on; assert.deepEqual([rest.id, rest.cost, rest.value, rest.details], [id, 66.67, 100, {quantity: 2}]); assert.deepEqual([sold.cost, sold.details], [33.33, {status: 'sold', quantity: 1, sold_price: 90}]); assert.notEqual(sold.id, id);
   await page.locator('#items article').getByRole('button', {name: 'Επεξεργασία'}).click(); assert.equal(await f.getByLabel('Πόσα πουλήθηκαν').isVisible(), false); await save(); assert.equal((await items()).length, 2, 'editing a sale does not split it again');
 }));
 
@@ -431,7 +431,7 @@ test('vault: a bar is registered with independent metal and type, valued, kept a
   await card.getByRole('button', {name: 'Επεξεργασία'}).click();
   assert.equal(await form(page).locator('[name=bar_type]').inputValue(), 'hand_poured');
   assert.equal(await form(page).locator('[name=weight_g]').inputValue(), '100');
-  const [saved] = JSON.parse(await stored(page)).items;
+  const [saved] = JSON.parse(await stored(page)).items; delete saved.details.valued_on;
   assert.deepEqual(saved.details, {metal: 'palladium', bar_type: 'hand_poured', manufacturer: 'PAMP', country: 'CH', year: 2024,
     weight_g: 100, purity: 999.5, serial: 'X1', certification: 'assay', condition: 'unc', spot: 30, premium: 10});
 }));
@@ -543,7 +543,7 @@ test('vault: a purchase in another currency and the provenance are typed, shown,
   await page.reload(); await page.locator('#filter').fill('πώληση 12'); assert.equal(await card.count(), 1);
   await card.getByRole('button', {name: 'Επεξεργασία'}).click(); assert.equal(await v('prev_owners').inputValue(), 'Συλλογή Α, 1970\nΙδιωτική συλλογή'); assert.equal(await v('buy_rate').inputValue(), '1.09'); assert.ok(await page.locator('#provenance-box').evaluate(d => d.open));
   await v('buy_currency').selectOption(''); assert.equal(await v('buy_amount').isVisible(), false); await save();
-  const [saved] = JSON.parse(await stored(page)).items; assert.equal(saved.cost, 183.49); assert.deepEqual(saved.details, {prev_owners: 'Συλλογή Α, 1970\nΙδιωτική συλλογή', auction: 'Οίκος, πώληση 12', lot: '345', auction_on: '1998-11-20', documents: 'Τιμολόγιο'});
+  const [saved] = JSON.parse(await stored(page)).items; assert.equal(saved.cost, 183.49); delete saved.details.valued_on; assert.deepEqual(saved.details, {prev_owners: 'Συλλογή Α, 1970\nΙδιωτική συλλογή', auction: 'Οίκος, πώληση 12', lot: '345', auction_on: '1998-11-20', documents: 'Τιμολόγιο'});
   await page.setViewportSize({width: 375, height: 700}); await card.getByRole('button', {name: 'Επεξεργασία'}).click(); await page.locator('#purchase-box summary').click(); await v('buy_currency').selectOption('JPY'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }));
 
@@ -599,4 +599,33 @@ test('calculators: auction cost, highest bid and grading scenarios, without keep
   await page.getByRole('button', {name: 'English'}).click(); assert.equal(await flat('#grade-expected'), '+€5.25'); assert.deepEqual(await greekLeft(page), []); await page.getByRole('button', {name: 'Ελληνικά'}).click();
   await page.setViewportSize({width: 375, height: 700}); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const after = JSON.parse(await page.evaluate(() => JSON.stringify({...localStorage}))); delete after['cv-lang']; assert.deepEqual(after, JSON.parse(kept)); await page.reload(); assert.equal(await page.locator('#hammer').inputValue(), '');
+}));
+
+test('estimates: the day is kept with a new amount, old ones show in the reports, and many are confirmed together', () => withPage(async page => {
+  const D = [['α', '2020-05-05'], ['β', undefined], ['γ', '2024-01-01']].map(([name, valued_on]) => ({id: name, name, category: 'Νομίσματα', cost: 5, value: 20, notes: '', details: valued_on ? {valued_on} : {}}));
+  const dates = async () => Object.fromEntries(JSON.parse(await stored(page)).items.map(x => [x.name, x.details.valued_on]));
+  await page.goto(site.origin + '/app/'); const now = await page.evaluate(() => { const t = new Date(); return [t.getFullYear(), t.getMonth() + 1, t.getDate()].map(n => String(n).padStart(2, '0')).join('-'); });
+  await page.evaluate(items => localStorage.setItem('coinvault-alpha-v1', JSON.stringify({version: 1, items})), D);
+  await page.goto(site.origin + '/report/'); await page.getByText('Εκτίμηση παλιότερη από 12 μήνες (2)').click(); assert.match(await page.locator('#gaps details[open]').innerText(), /α\s*·\s*5\/5\/2020[\s\S]*γ\s*·\s*1\/1\/2024/); await page.getByText('Εκτίμηση χωρίς ημερομηνία (1)').waitFor();
+  await page.locator('#stale').selectOption('24'); await page.getByText('Εκτίμηση παλιότερη από 24 μήνες (2)').waitFor(); await page.getByRole('link', {name: 'α', exact: true}).click(); await page.waitForURL('**/app/');
+  assert.equal(await form(page).locator('[name=valued_on]').inputValue(), '2020-05-05'); await form(page).locator('[name=value]').fill('25'); await form(page).getByRole('button', {name: 'Αποθήκευση'}).click(); assert.deepEqual(await dates(), {α: now, β: undefined, γ: '2024-01-01'});
+  await page.locator('#items article', {has: page.getByRole('heading', {name: 'γ', exact: true})}).getByRole('button', {name: 'Επεξεργασία'}).click(); await form(page).locator('[name=notes]').fill('x'); await form(page).getByRole('button', {name: 'Αποθήκευση'}).click(); assert.equal((await dates()).γ, '2024-01-01', 'another change does not renew the estimate');
+  await page.locator('#items article', {has: page.getByRole('heading', {name: 'γ', exact: true})}).getByRole('button', {name: 'Επεξεργασία'}).click(); await form(page).getByRole('button', {name: 'Έλεγξα την αξία σήμερα'}).click(); assert.equal(await form(page).locator('[name=valued_on]').inputValue(), now); await form(page).getByRole('button', {name: 'Ακύρωση'}).click();
+  await page.locator('#bulk-toggle').click(); await page.locator('#bulk-all').click(); await page.locator('#bulk-valued').click(); await page.getByText('Η ημερομηνία ελέγχου έγινε σημερινή σε 2 αντικείμενα.').waitFor(); assert.deepEqual(await dates(), {α: now, β: now, γ: now});
+  await page.getByRole('button', {name: 'English'}).click(); assert.match(await form(page).innerText(), /Value checked on/);
+}));
+
+test('an Excel file is read on the device, like a CSV', () => withPage(async page => {
+  await page.goto(site.origin + '/app/'); await page.locator('#csv-box summary').click(); const box = page.locator('#csv-import'), file = box.locator('input[type=file]');
+  await file.setInputFiles(fileURLToPath(new URL('../fixtures/spreadsheet.xlsx', import.meta.url))); await box.getByText('3 γραμμές από το φύλλο «Νομίσματα». Τα άλλα φύλλα δεν διαβάζονται.').waitFor();
+  await box.locator('select').nth(1).selectOption('unit'); await box.getByRole('button', {name: 'Προεπισκόπηση εισαγωγής'}).click(); await box.getByText(/^Γραμμή 7: /).waitFor(); await box.getByRole('button', {name: 'Προσθήκη νέων αντικειμένων'}).click(); await box.getByText('Προστέθηκαν 4 εγγραφές.').waitFor(); assert.equal(await page.locator('#count').textContent(), '4');
+  await file.setInputFiles({name: 'old.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0])}); await box.getByText(/Αποθήκευσέ το ως \.xlsx ή CSV/).waitFor();
+}));
+
+test('a Numista export is recognised: nothing to match or choose, and repeated rows are explained', () => withPage(async page => {
+  await page.goto(site.origin + '/app/'); await page.locator('#csv-box summary').click(); const box = page.locator('#csv-import'), row = '"Testland","Testland","Diner (1977-2014)","N# 1","10 Diners","Silver (.925)","31.47","1999","1999","403","31.76","28.8"';
+  await box.locator('input[type=file]').setInputFiles({name: 'n.csv', mimeType: 'text/csv', buffer: Buffer.from('"Country","Issuer","Currency","N# number (with link)","Title","Composition","Weight","Year","Gregorian year","Buying price (EUR)","Estimate (EUR)","Weight"\n' + row + '\n' + row)});
+  await box.getByText('2 γραμμές CSV. Είναι εξαγωγή της Numista. Οι στήλες αντιστοιχίστηκαν.').waitFor(); await box.getByRole('button', {name: 'Προεπισκόπηση εισαγωγής'}).click(); await box.getByText('1 νέες εγγραφές · 1 πιθανές ομοιότητες · 0 γραμμές με πρόβλημα.').waitFor(); await box.getByText('Οι πιθανές ομοιότητες δεν θα προστεθούν.').waitFor();
+  await box.getByLabel('Συμπερίληψη πιθανών διπλοτύπων').check(); await box.getByRole('button', {name: 'Προεπισκόπηση εισαγωγής'}).click(); await box.getByText('2 νέες εγγραφές').waitFor(); await box.getByRole('button', {name: 'Προσθήκη νέων αντικειμένων'}).click(); await box.getByText('Προστέθηκαν 2 εγγραφές.').waitFor();
+  const [x] = JSON.parse(await stored(page)).items; assert.deepEqual([x.cost, x.value, x.details], [403, 31.76, {country: 'Testland', year: 1999, metal: 'silver', weight_g: 28.8, purity: 925}]);
 }));
