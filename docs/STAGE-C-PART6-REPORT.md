@@ -1,6 +1,6 @@
 # Stage C, part 6: old estimates and Excel files
 
-Status: on staging since 2026-12-28 with the owner's approval, waiting for the owner's check on a device. Not on main. Cost: 0 €. No migration, no new service, no library.
+Status: on staging since 2026-12-28 with the owner's approval; every step of the owner's check on the iPad passed that day. Not yet formally accepted. Not on main. Cost: 0 €. No migration, no new service, no library.
 
 ## Old estimates
 - A record keeps the day on which its value was checked (`valued_on`, «Έλεγχος αξίας στις»), in the details of the item, so it travels with sync and backups.
@@ -35,4 +35,4 @@ Result with the owner's files: 368 rows, 0 problems, the same records from both 
 Removing the field from the code would make stored records with `valued_on` unreadable. Hide the inputs and keep the field.
 
 ## Tests
-366 automated tests passed locally on 2026-12-28: 99 Node, 16 Python, 147 database, 104 browser (Chromium). No check on a real device yet.
+366 automated tests passed locally on 2026-12-28: 99 Node, 16 Python, 147 database, 104 browser (Chromium). The owner's check on the iPad (staging, private tab, the owner's own Numista file) passed, all six steps, with 368 records. Android was not reported.
