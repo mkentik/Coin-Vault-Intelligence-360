@@ -26,3 +26,6 @@ In the public version the collection exists only on the device. The application 
 
 ## Tests
 2026-12-28: 376 automated tests passed (106 Node, 16 Python, 147 database, 107 browser), 0 failed. The automated tests use a simulated share window. The owner's check on the iPad (staging: private tab, and the application of the home screen with the real share window) passed, all five steps. Android was not reported.
+
+## Public release, 2026-12-29
+main bc9acb7. Before the release: 166 automated tests passed on the merged public version (106 Node, 16 Python, 44 browser). A simulated update from the previous public version kept every stored record identical, an old backup was restored, and the application, the new card with its backup, the reports and the Numista import worked offline. After the release the comparison of the 97 files was repeated until three in a row found 0 differ. The pages of accounts, marketplace, AI and photo storage are not in the public version. The owner's check of the public site is still to come.
