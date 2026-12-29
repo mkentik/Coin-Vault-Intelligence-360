@@ -1,6 +1,6 @@
 # Stage C, part 8: reminder for a backup
 
-Status: on staging since 2026-12-29 with the owner's approval, every step of the owner's check on the iPad passed. Not yet formally accepted. Not on main. Cost: 0 €. No migration, no new service, no library.
+Status: on staging since 2026-12-29 with the owner's approval, every step of the owner's check on the iPad passed. Accepted by the owner, who also approved the merge into main. Cost: 0 €. No migration, no new service, no library.
 
 ## Problem
 In the public version the collection exists only on the device. The application did not remember when a backup was made, and it did not ask the browser to keep the data. In the application of the home screen the JSON export used a plain download instead of the share window that the PDF already used.
