@@ -8,7 +8,8 @@ import * as photos from './photos.mjs';
 import {photoPanel, sendNew} from './photos-ui.js';
 import {category, fieldsFor} from './categories.mjs';
 import {COMMON, UNKNOWN} from './records.mjs';
-import {HISTORY, load as loadHistory} from './history.mjs';
+import {HISTORY, load as loadHistory, today} from './history.mjs';
+import * as copies from './copies.mjs';
 import {FEATURES, SIGNUP_OPEN, TERMS_VERSION} from './config.mjs';
 import {captcha} from './turnstile.mjs';
 
@@ -20,7 +21,7 @@ const para = (greek, english, props = {}) => put(el('p', props), [greek, english
 const fail = e => { say(message(e.code ?? e.message)); if (e.code === 'not_signed_in' && !session() && root.querySelector('button')?.dataset.en === 'Sign out') render(); };
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { fail(e); } };
 const euro = (c, locale = 'el-GR') => new Intl.NumberFormat(locale, {style: 'currency', currency: 'EUR'}).format(c / 100);
-const exportLocal = () => download('coinvault-backup.json', encode(localItems(), loadHistory()));
+const exportLocal = async () => { const items = localItems(); if (await download('coinvault-backup.json', encode(items, loadHistory())) && items?.length) copies.note(items, today()); };
 
 const PASSWORD_LENGTH = 12;
 function signedOut(known = '') {
@@ -132,7 +133,7 @@ function syncCard(consented) {
     el('div', {className: 'actions'}, button(EXPORT_LOCAL, run(exportLocal)),
       button(['Αφαίρεση από τη συσκευή', 'Remove from the device'], run(async () => {
         if (!confirm(L('Να αφαιρεθεί η τοπική συλλογή του άλλου λογαριασμού από αυτή τη συσκευή; Διαγράφονται και όλες οι φωτογραφίες της συσκευής, ακόμη και όσες δεν υπάρχουν στο cloud.', 'Remove the local collection of the other account from this device? All photos on the device are deleted too, even those that are not in the cloud.'))) return;
-        localStorage.removeItem(VAULT); localStorage.removeItem(HISTORY); localStorage.removeItem(META); localStorage.removeItem(BACKUP); if (FEATURES.media) await photos.forget(); await render();
+        localStorage.removeItem(VAULT); localStorage.removeItem(HISTORY); localStorage.removeItem(copies.COPIES); localStorage.removeItem(META); localStorage.removeItem(BACKUP); if (FEATURES.media) await photos.forget(); await render();
       }), 'danger')));
   if (n === null) return card(SYNC, put(el('p'), message('local-damaged')));
   if (!consented) return card(SYNC,
@@ -233,7 +234,7 @@ async function leave() {
   }
   await signOut();
   if (FEATURES.media) await (keep ? photos.hide(user) : photos.forget()); // nothing stays visible after signing out
-  if (remove) { localStorage.removeItem(VAULT); localStorage.removeItem(HISTORY); localStorage.removeItem(META); localStorage.removeItem(BACKUP); }
+  if (remove) { localStorage.removeItem(VAULT); localStorage.removeItem(HISTORY); localStorage.removeItem(copies.COPIES); localStorage.removeItem(META); localStorage.removeItem(BACKUP); }
   say(['Αποσυνδέθηκες.', 'You signed out.']); await start();
 }
 

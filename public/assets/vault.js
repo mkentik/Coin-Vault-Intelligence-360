@@ -2,6 +2,8 @@ import {MAX_ITEMS, item, decode, encode, profit} from './model.mjs';
 import {COMMON, stateOf, tagsOf, paid, result, collection, byCategory, splitSale, withTags, withoutTags, toEuro, rateFor, check, dated, knows, withZeros, UNKNOWN} from './records.mjs';
 import {duplicates} from './import-csv.mjs';
 import * as past from './history.mjs';
+import * as copies from './copies.mjs';
+import {download} from './ui.mjs';
 import {mountImporter} from './import-ui.mjs';
 import {category, fieldsFor} from './categories.mjs';
 import {described, fmt, signed, day} from './describe.mjs';
@@ -166,6 +168,7 @@ const STATES = {owned: ['Στη συλλογή μου', 'In my collection'], wis
 // Keeps the choice of the person when it still exists.
 function choose(id, options) { const box = $(id), old = box.options.length ? box.value : options[0][0]; box.replaceChildren(...options.map(o => option(...o))); if (options.some(o => o[0] === old)) box.value = old; }
 function render() {
+  reminder(); askToKeep();
   const t = collection(rows);
   $('count').textContent = t.owned; $('cost').textContent = fmt(t.cost); $('value').textContent = fmt(t.value);
   $('sales').hidden = !t.sold; $('realized').textContent = t.sold > t.unpriced + t.uncosted ? signed(t.realized) : '—';
@@ -269,12 +272,29 @@ $('bulk-delete').addEventListener('click', () => {
   if (!confirm(L(`Οριστική διαγραφή ${ids.length} αντικειμένων${pictures ? ` και ${pictures} φωτογραφιών τους` : ''};`, `Permanently delete ${ids.length} items${pictures ? ` and their ${pictures} photos` : ''}?`))) return;
   try { save(rows.filter(r => !ids.includes(r.id))); if (FEATURES.media) photos.prune(ids).catch(report); say(`Διαγράφηκαν ${ids.length} αντικείμενα.`, `${ids.length} items deleted.`); } catch (e) { report(e); }
 });
-function backup() {
-  const u = URL.createObjectURL(new Blob([encode(rows, past.load())], {type: 'application/json'}));
-  const a = document.createElement('a'); a.href = u; a.download = 'coinvault-backup.json'; a.click();
-  setTimeout(() => URL.revokeObjectURL(u), 1000); say('Το αντίγραφο δημιουργήθηκε.', 'The backup was created.');
+async function backup() {
+  const kept = rows, now = past.today();
+  if (!await download('coinvault-backup.json', encode(kept, past.load()))) return say('Δεν δημιουργήθηκε αντίγραφο.', 'No backup was created.');
+  if (available && kept.length) { copies.note(kept, now); reminder(); }
+  say('Το αντίγραφο δημιουργήθηκε. Έλεγξε ότι υπάρχει στα «Αρχεία» ή στις λήψεις σου.', 'The backup was created. Check that it is in “Files” or in your downloads.');
 }
+// The last backup of this device. A collection that is linked to an account also exists in the cloud, so nobody is reminded.
+const AGO = n => n === 0 ? ['σήμερα', 'today'] : n === 1 ? ['χθες', 'yesterday'] : [`πριν από ${n} ημέρες`, `${n} days ago`];
+let kept = null; // the answer of the browser about keeping the data
+function reminder() {
+  $('backup-box').hidden = !available || !rows.length; if ($('backup-box').hidden) return;
+  const {days, changes, due} = copies.look(rows, past.today()), linked = configured && !!meta().userId, warn = due && !linked, ago = days === null ? null : AGO(days);
+  const since = changes === 0 ? ['Καμία αλλαγή από τότε.', 'No changes since then.'] : changes === 1 ? ['1 αλλαγή από τότε.', '1 change since then.'] : [`${changes} αλλαγές από τότε.`, `${changes} changes since then.`];
+  put($('backup-state'), ago ? [`Τελευταίο αντίγραφο σε αυτή τη συσκευή: ${ago[0]}. ${since[0]}`, `Last backup on this device: ${ago[1]}. ${since[1]}`] : ['Δεν υπάρχει γνωστό αντίγραφο από αυτή τη συσκευή.', 'No backup from this device is known.']);
+  $('backup-box').classList.toggle('due', warn); $('backup-due').hidden = !warn;
+  put($('backup-kept'), kept === null || linked ? '' : kept ? ['Ο browser δέχτηκε να μη σβήνει μόνος του τα δεδομένα. Το αντίγραφο είναι πάλι απαραίτητο, π.χ. αν χαλάσει η συσκευή.', 'The browser agreed not to clear the data by itself. A backup is still necessary, e.g. if the device breaks.'] : ['Ο browser δεν εγγυάται ότι θα κρατήσει τα δεδομένα. Κράτα αντίγραφο σε αρχείο.', 'The browser does not guarantee that it will keep the data. Keep a backup in a file.']);
+}
+let asked = false;
+function askToKeep() { if (asked || !available || !rows.length) return; asked = true; copies.keep().then(x => { kept = x; reminder(); }); }
+$('backup-now').addEventListener('click', backup);
 $('export').addEventListener('click', backup);
+// The imported file is itself a copy, as old as the file.
+const copyDay = f => { const made = past.today(new Date(f.lastModified)), now = past.today(); return made < now ? made : now; };
 $('import').addEventListener('change', async e => {
   try {
     const f = e.target.files[0]; if (!f) return;
@@ -282,7 +302,7 @@ $('import').addEventListener('change', async e => {
     const text = await f.text(), next = decode(text), before = past.readPoints(JSON.parse(text).history);
     if (!confirm(L(`Η εισαγωγή θα αντικαταστήσει ${rows.length} εγγραφές. Έχεις κρατήσει αντίγραφο;`, `The import will replace ${rows.length} records. Have you kept a backup?`))) return;
     const gone = rows.filter(r => !next.some(x => x.id === r.id)).map(r => r.id);
-    localStorage.setItem(key, encode(next)); available = true; rows = next; if (before.length) past.store(past.mergePoints(past.load(), before)); reset(); render(); if (FEATURES.media) await photos.prune(gone); changed();
+    localStorage.setItem(key, encode(next)); available = true; rows = next; if (before.length) past.store(past.mergePoints(past.load(), before)); if (rows.length) copies.note(rows, copyDay(f)); reset(); render(); if (FEATURES.media) await photos.prune(gone); changed();
     say(`Εισήχθησαν ${rows.length} εγγραφές.`, `${rows.length} records imported.`);
   } catch (err) {
     say('Η εισαγωγή απέτυχε: ' + err.message, 'Import failed: ' + (err.en ?? err.message));
@@ -290,7 +310,7 @@ $('import').addEventListener('change', async e => {
 });
 $('clear').addEventListener('click', () => {
   if (!confirm(L(FEATURES.media ? 'Να διαγραφούν οριστικά όλα τα τοπικά αντικείμενα και οι φωτογραφίες τους; Οι κανονικές φωτογραφίες που υπάρχουν μόνο εδώ χάνονται.' : 'Να διαγραφούν οριστικά όλα τα τοπικά αντικείμενα;', FEATURES.media ? 'Permanently delete all local items and their photos? Normal photos that exist only here are lost.' : 'Permanently delete all local items?'))) return;
-  try { localStorage.removeItem(key); localStorage.removeItem(past.HISTORY); if (FEATURES.media) photos.forget().catch(report); rows = []; available = true; reset(); render(); say('Διαγράφηκαν τα τοπικά δεδομένα.', 'Local data deleted.'); }
+  try { localStorage.removeItem(key); localStorage.removeItem(past.HISTORY); localStorage.removeItem(copies.COPIES); if (FEATURES.media) photos.forget().catch(report); rows = []; available = true; reset(); render(); say('Διαγράφηκαν τα τοπικά δεδομένα.', 'Local data deleted.'); }
   catch (e) { report(e); }
 });
 function calc() {

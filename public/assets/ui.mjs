@@ -11,11 +11,18 @@ export function el(tag, props = {}, ...children) {
 export const button = (text, onclick, className = '') => put(el('button', {type: 'button', onclick, className}), text);
 export const card = (title, ...children) => el('section', {className: 'card'}, span(title, 'h2'), ...children);
 export const field = (label, props) => { const input = el('input', props); return [el('label', {}, span(label), input), input]; };
-export function download(name, text) {
-  const url = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
-  el('a', {href: url, download: name}).click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+// An application opened from the home screen of an iPad or iPhone gives a file through the share window, which can also save it.
+// False: the person closed that window. True does not prove that the file was kept.
+export const home = navigator.standalone === true;
+export async function giveFile(data, name, type) {
+  const file = new File([data], name, {type});
+  if (home && navigator.canShare?.({files: [file]})) {
+    try { await navigator.share({files: [file]}); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+  }
+  const url = URL.createObjectURL(file); el('a', {href: url, download: name}).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 }
+export const download = (name, text) => giveFile(text, name, 'application/json');
 // A status message that stays in view for a few seconds, then returns to its place in the page.
 let fresh;
 export function announce(node, text, put) {

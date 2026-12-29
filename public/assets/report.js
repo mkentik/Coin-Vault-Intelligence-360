@@ -6,7 +6,7 @@ import {paid, knows, UNKNOWN} from './records.mjs';
 import {described, fmt, signed, day} from './describe.mjs';
 import {today} from './history.mjs';
 import {paperPDF} from './pdf.mjs';
-import {el, span} from './ui.mjs';
+import {el, span, home, giveFile} from './ui.mjs';
 import {put, lang} from './i18n.mjs';
 const KEY = 'coinvault-alpha-v1', $ = id => document.getElementById(id);
 const fact = (name, value) => el('div', {}, span(name), span(value, 'strong'));
@@ -54,24 +54,16 @@ const known = (r, k, x) => knows(r, k) ? fmt(x) : UNKNOWN;
 const draw = () => { missing(); money(); paper(); };
 $('year').addEventListener('input', money); $('stale').addEventListener('input', missing);
 for (const id of ['with-cost', 'with-origin', 'with-notes', 'holder']) $(id).addEventListener('input', paper);
-// On an iPad, an application opened from the home screen cannot print. There a file goes through the share window, which can save and print it.
-const home = navigator.standalone === true;
+// An application opened from the home screen of an iPad cannot print.
 $('print').hidden = home;
 $('print').addEventListener('click', () => window.print());
-async function save(data, name, type) {
-  const file = new File([data], name, {type});
-  if (home && navigator.canShare?.({files: [file]})) {
-    try { await navigator.share({files: [file]}); return; } catch (e) { if (e.name === 'AbortError') return; } // closed by the person
-  }
-  const url = URL.createObjectURL(file); el('a', {href: url, download: name}).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 $('pdf').addEventListener('click', () => {
   put($('report-status'), '');
-  try { save(paperPDF($('paper')), `collectvista-inventory-${today()}.pdf`, 'application/pdf'); }
+  try { giveFile(paperPDF($('paper')), `collectvista-inventory-${today()}.pdf`, 'application/pdf'); }
   catch { put($('report-status'), ['Το PDF δεν δημιουργήθηκε. Δοκίμασε την εκτύπωση από το Safari.', 'The PDF could not be made. Try printing from Safari.']); }
 });
 $('ledger').addEventListener('click', () => {
-  save(ledger(rows, $('year').value, lang()), `collectvista-purchases-sales${$('year').value ? '-' + $('year').value : ''}.csv`, 'text/csv;charset=utf-8');
+  giveFile(ledger(rows, $('year').value, lang()), `collectvista-purchases-sales${$('year').value ? '-' + $('year').value : ''}.csv`, 'text/csv;charset=utf-8');
 });
 addEventListener('storage', e => { if (e.key === KEY || e.key === null) { load(); draw(); } });
 addEventListener('cv:lang', draw); // amounts follow the language

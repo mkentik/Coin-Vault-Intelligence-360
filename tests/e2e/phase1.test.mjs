@@ -561,6 +561,31 @@ test('unknown amounts: no invented loss, the totals say what is missing, and a t
   await page.getByRole('button', {name: 'English'}).click(); assert.match(await text('Μόνο όνομα'), /Cost Unknown · Estimate Unknown/); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }));
 
+test('backup reminder: states the last copy and the changes, reminds in time, and a backup or an import ends it', () => withPage(async page => {
+  const box = page.locator('#backup-box'), state = () => page.locator('#backup-state').innerText(), due = () => page.locator('#backup-due').isVisible(), notes = () => page.evaluate(() => localStorage.getItem('collectvista-copies-v1'));
+  const age = o => page.evaluate(o => localStorage.setItem('collectvista-copies-v1', JSON.stringify({...JSON.parse(localStorage.getItem('collectvista-copies-v1')), ...o})), o), ago = n => { const t = new Date(Date.now() - n * 864e5); return [t.getFullYear(), t.getMonth() + 1, t.getDate()].map(x => String(x).padStart(2, '0')).join('-'); };
+  await page.setViewportSize({width: 375, height: 700}); await page.goto(site.origin + '/app/'); assert.equal(await box.isVisible(), false, 'nothing to copy');
+  await add(page, 'Λίρα'); assert.match(await state(), /Δεν υπάρχει γνωστό αντίγραφο/); assert.equal(await due(), false, 'not on the first day');
+  await age({since: ago(7)}); await page.reload(); assert.equal(await due(), true); await shoot(page, 'b-due');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#backup-now').click()]); assert.equal(file.suggestedFilename(), 'coinvault-backup.json'); const text = await readFile(await file.path(), 'utf8'); assert.ok(!text.includes('marks'), 'the notes stay on the device');
+  await page.getByText('Το αντίγραφο δημιουργήθηκε.').waitFor(); assert.match(await state(), /σήμερα\. Καμία αλλαγή/); assert.equal(await due(), false); assert.ok(!(await notes()).includes('Λίρα'), 'no names are kept');
+  await age({at: ago(12)}); await page.reload(); assert.match(await state(), /πριν από 12 ημέρες\. Καμία αλλαγή/); assert.equal(await due(), false);
+  await add(page, 'Δραχμή'); assert.match(await state(), /12 ημέρες\. 1 αλλαγή/); assert.equal(await due(), false); await age({since: ago(8)}); await page.reload(); assert.equal(await due(), true);
+  await page.getByRole('button', {name: 'English'}).click(); assert.match(await state(), /12 days ago\. 1 change since/); assert.deepEqual(await greekLeft(page), ['Λίρα', 'Δραχμή'], 'only the names of the member'); await page.getByRole('button', {name: 'Ελληνικά'}).click();
+  await page.locator('#import').setInputFiles({name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(text)}); await page.getByText('Εισήχθησαν 1 εγγραφές.').waitFor(); assert.match(await state(), /Καμία αλλαγή/); assert.equal(await due(), false);
+  await page.locator('#clear').click(); assert.equal(await notes(), null); assert.equal(await box.isVisible(), false);
+  // many records at once are reminded at once
+  await page.evaluate(() => localStorage.setItem('coinvault-alpha-v1', JSON.stringify({version: 1, items: Array.from({length: 30}, (_, i) => ({id: 'i' + i, name: 'Ν' + i, category: 'Νομίσματα', cost: 1, value: 2, notes: '', details: {}}))}))); await page.reload(); assert.equal(await due(), true);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}));
+
+test('backup from the home screen application: the share window opens, and closing it is not a backup', () => withPage(async page => {
+  await page.addInitScript(() => { navigator.standalone = true; window.shared = []; navigator.canShare = d => d.files?.length === 1; navigator.share = async d => { window.shared.push([d.files[0].name, await d.files[0].text()]); if (window.shared.length === 1) throw new DOMException('', 'AbortError'); }; });
+  await page.goto(site.origin + '/app/'); await add(page, 'Λίρα'); await page.locator('#export').click(); await page.getByText('Δεν δημιουργήθηκε αντίγραφο.').waitFor(); assert.match(await page.locator('#backup-state').innerText(), /Δεν υπάρχει γνωστό/);
+  await page.locator('#export').click(); await page.getByText('Το αντίγραφο δημιουργήθηκε.').waitFor(); assert.match(await page.locator('#backup-state').innerText(), /σήμερα/);
+  const [, [name, text]] = await page.evaluate(() => window.shared); assert.equal(name, 'coinvault-backup.json'); assert.equal(JSON.parse(text).items[0].name, 'Λίρα');
+}));
+
 const REPORT_ITEMS = [
   {id: 'a', name: 'Λίρα 1911', category: 'Νομίσματα', cost: 400, value: 480, notes: 'ιδιωτική σημείωση', details: {bought_on: '2024-05-06', bought_from: 'Οίκος Α', buy_costs: 10, quantity: 2, prev_owners: 'Συλλογή Β'}},
   {id: 'b', name: 'Ρολόι', category: 'Ρολόγια', cost: 0, value: 900, notes: '', details: {}},
